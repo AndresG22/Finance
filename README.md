@@ -46,11 +46,23 @@ Un log de la última corrida automática queda en `_work/run_log.txt`.
 4. batch_cuenta_corriente.py reportes/resumen-*.xlsx  ->  _work/aportes_retiros.csv
 5. build_workbook.py         todo lo anterior         ->  Consolidado_Carteras_SBS.xlsx + Fichas_Clientes.xlsx
 6. recalc.py (x2)            recalcula formulas de ambos .xlsx con LibreOffice headless
+7. validate_workbook.py      chequeos de cordura sobre los dos .xlsx ya recalculados
 ```
 
 Cada script se puede correr suelto (útil para debuggear un paso sin rehacer todo). Los
 pasos 1-4 son independientes entre sí; el 5 necesita que ya hayan corrido 1-4 (lee sus
 CSVs desde `_work/`).
+
+**Resiliencia (agregado 2026-09-01)**: de los pasos 1-5, solo `fetch_indicadores.py` está
+marcado como "no obligatorio" en `run_all.py` — si el BNA/INDEC/FRED/Yahoo cambian de
+formato o están caídos, ese paso puede fallar sin cortar el resto de la corrida (cada una
+de sus 4 fuentes también es independiente entre sí: si falla una, las otras 3 se
+actualizan igual, y la que falló simplemente deja el CSV de la semana anterior sin tocar,
+en vez de romper todo). Los pasos 1, 2, 4 y 5 sí son obligatorios — si fallan, no hay nada
+usable para armar, así que `run_all.py` corta ahí. Cualquier falla (obligatoria o no) y
+cualquier problema que encuentre `validate_workbook.py` disparan una notificación nativa
+de macOS además de quedar en `_work/run_log.txt` — para que un fallo en la corrida
+automática de los lunes no pase desapercibido.
 
 ### 1. `parse_carteras.py` + `batch_extract.py` — reportes de cartera (PDF)
 
@@ -225,31 +237,33 @@ nunca que un asistente inicie sesión por él.
 - 4 comitentes fueron identificados como reportes llegados por error y están excluidos
   del todo el pipeline: ver `EXCLUDED_COMITENTES` en `batch_extract.py`.
 
-## Pendientes / ideas no implementadas
+## Hecho el 2026-09-01 (revisión de mejores prácticas)
 
-Ver la respuesta de Claude del 2026-09-01 (revisión de mejores prácticas) para el
-detalle, pero en resumen:
+El usuario pidió los 4 puntos que surgieron de esta revisión — los 4 ya están:
 
-- Sin control de versiones (`git`) sobre esta carpeta — recomendado para que el historial
-  de cambios sea auto-documentado.
-- Sin validación automática post-build (chequeos de cordura: totales que cierran, %
-  de cartera sumando ~100, fechas monotónicas, etc.) — hoy esas verificaciones se hicieron
-  a mano durante el desarrollo, no quedaron como script repetible.
-- El pipeline no es resiliente a que una fuente externa (BNA/INDEC/FRED/Yahoo) cambie de
-  formato o esté caída: hoy un fallo ahí corta toda la corrida (incluida la automática de
-  los lunes) sin avisar activamente al usuario, solo queda en `_work/run_log.txt`.
-- Las Fichas no tienen membrete/firma/contacto del asesor — falta decidir qué mostrar ahí
-  (nombre, mail, teléfono) antes de agregarlo.
+1. **Control de versiones**: `git init` en esta carpeta (`_scripts/`), con `.gitignore`
+   para `_work/`/`__pycache__/`. Primer commit con todo el estado del pipeline. De acá en
+   adelante, cada cambio relevante va como su propio commit con mensaje explicando el
+   porqué — es la documentación de cambios más confiable que hay, más que este mismo
+   README (que hay que acordarse de actualizar a mano).
+2. **`validate_workbook.py`**: corre después del recalculo, sobre los `.xlsx` ya
+   recalculados. Chequea: fechas 1899/1900 sospechosas (texto o celda con formato de
+   fecha en 0 — ver el bug de abajo), errores de fórmula (`#REF!` etc., redundante con
+   `recalc.py` pero gratis), composición de cartera sumando ~100%, fechas no
+   monotónicas o duplicadas por cliente en Detalle Histórico, Total ARS que no cierra
+   con Posición Pesos + Posición USD, y Total USD actual negativo en Resumen. Ahora es
+   el paso 7 del pipeline (ver arriba); si encuentra algo, no revierte nada, solo avisa.
+3. **Resiliencia + notificaciones**: ver la sección de arriba. `fetch_indicadores.py` ya
+   no corta todo el pipeline si una fuente falla, y cualquier falla (obligatoria o no)
+   disparan una notificación nativa de macOS, no solo texto en un log.
+4. **Frase-resumen en lenguaje llano**, disclaimer de rentabilidades pasadas / no-
+   asesoramiento, "IPC" spelleado como "IPC (inflación)", y firma
+   "Preparado por Andrés Gianfelici — andresgianfelici@gmail.com" al pie de cada Ficha.
 
-**Hecho el 2026-09-01** (parte de la revisión de mejores prácticas), ya no pendiente:
-frase-resumen en lenguaje llano al principio de cada Ficha ("Tu cartera pasó de USD X a
-USD Y..."), disclaimer de rentabilidades pasadas / no-asesoramiento en el pie, "IPC"
-spelleado como "IPC (inflación)" en la tabla/gráfico mensual. Bug encontrado y corregido
-en el mismo cambio: la fórmula de la frase-resumen referenciaba celdas de `Comparativa`
-sin el prefijo `Comparativa!` — como se escribe en la propia hoja de la Ficha, sin
-prefijo apunta a una celda vacía de esa misma hoja (devolvía "USD 0" y fechas 1899/1900).
-Revisado visualmente con un PDF de prueba antes de darlo por bueno, por eso se agarró
-antes de llegar al usuario — pero es la prueba de por qué el punto de "validación
-automática post-build" de arriba vale la pena: este tipo de error pasa fácil y un chequeo
-tonto (¿alguna celda de una Ficha contiene el string "1899" o "1900"?) lo hubiera
-agarrado solo, sin depender de mirar el PDF a ojo cada vez.
+**Bug encontrado y corregido en el mismo cambio** (buen ejemplo de por qué el punto 2
+vale la pena): la fórmula de la frase-resumen referenciaba celdas de `Comparativa` sin
+el prefijo `Comparativa!` — al escribirse en la propia hoja de la Ficha, sin prefijo
+apunta a una celda vacía de esa misma hoja, y devolvía "USD 0" y fechas 1899/1900 en vez
+de un error visible. Se agarró revisando un PDF de prueba a ojo antes de darlo por
+bueno — que es exactamente el tipo de chequeo que `validate_workbook.py` ahora hace
+solo, sin depender de mirar cada Ficha a mano cada semana.

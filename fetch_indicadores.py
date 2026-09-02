@@ -228,10 +228,22 @@ def main():
             'fuentes': FUENTES,
         }, f, ensure_ascii=False, indent=2)
 
-    fetch_dolar_bna()
-    fetch_ipc_indec()
-    fetch_sp500()
-    fetch_merval()
+    # Cada fuente es independiente: si una esta caida o cambio de formato, no tiene que
+    # tirar abajo a las otras 3 ni cortar toda la corrida semanal. Si una falla, se deja
+    # el CSV de la corrida anterior tal cual (con eso alcanza para no tener error de fecha
+    # faltante en el Excel; solo va a quedar un poco desactualizada esa serie puntual).
+    fallidas = []
+    for nombre, fn in (('dolar_bna', fetch_dolar_bna), ('ipc_indec', fetch_ipc_indec),
+                        ('sp500', fetch_sp500), ('merval', fetch_merval)):
+        try:
+            fn()
+        except Exception as e:
+            fallidas.append(nombre)
+            print(f'AVISO: no se pudo actualizar {nombre} ({e}). Se deja el dato anterior sin tocar.')
+
+    if fallidas:
+        print(f'fetch_indicadores.py: {len(fallidas)} fuente(s) fallaron: {", ".join(fallidas)}')
+        sys.exit(1)
 
 
 if __name__ == '__main__':

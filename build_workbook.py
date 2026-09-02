@@ -28,6 +28,9 @@ USD_FMT = '#,##0 "USD"'
 PCT_FMT = '0.0%'
 PCT_FMT_SIGNED = '+0.0%;-0.0%;0.0%'
 
+ASESOR_NOMBRE = 'Andrés Gianfelici'
+ASESOR_EMAIL = 'andresgianfelici@gmail.com'
+
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 WORK = os.path.join(SCRIPTS_DIR, '_work')
 OUTPUT_XLSX = os.path.join(SCRIPTS_DIR, '..', '..', 'Consolidado_Carteras_SBS.xlsx')
@@ -949,6 +952,9 @@ def build_factsheet(cliente):
     for i, line in enumerate(footer):
         c = ws.cell(row=y + i, column=1, value=line)
         c.font = Font(name=FONT_NAME, size=8, italic=True, color='999999')
+    y += len(footer) + 1
+    firma = ws.cell(row=y, column=1, value=f'Preparado por {ASESOR_NOMBRE} — {ASESOR_EMAIL}')
+    firma.font = Font(name=FONT_NAME, size=9, bold=True, color='1F4E78')
 
     autosize(ws, [36, 15, 15, 15, 15, 15, 15, 15])
     ws.sheet_view.showGridLines = False
