@@ -84,6 +84,77 @@ FUENTES = {
 }
 
 
+USED_SOURCE = {}  # serie -> clave alternativa de FUENTES si hubo que usar un respaldo
+
+# Fuente de respaldo del S&P 500 cuando FRED esta caida (en mantenimiento el 2026-10-21 -
+# devolvia una pagina HTML con status 200, no un error). Mismo indice, via Yahoo Finance ^GSPC.
+FUENTE_SP500_RESPALDO = {
+    "descripcion": "S&P 500",
+    "fuente": "Yahoo Finance, ticker ^GSPC (respaldo usado porque FRED no respondio). Mismo indice "
+              "S&P 500 (cierre); se verifico contra los valores de FRED en fechas de referencia.",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC",
+    "tipo": "espejo verificado (no primaria) - RESPALDO ACTIVO",
+    "frecuencia": "diaria (dias habiles NYSE)",
+}
+
+
+def count_rows(path):
+    try:
+        with open(path, encoding='utf-8') as f:
+            return max(sum(1 for _ in f) - 1, 0)
+    except FileNotFoundError:
+        return 0
+
+
+def write_series(name, fieldnames, rows, date_key, max_age_days):
+    """Escribe <name>.csv SOLO si lo descargado tiene sentido; si no, levanta ValueError y
+    el archivo anterior queda intacto.
+
+    Por que: una fuente puede responder 'bien' (HTTP 200) con basura - una pagina de
+    mantenimiento, un CSV vacio, un historial truncado. Si eso se escribe encima del dato
+    bueno, el Excel se rompe (el 2026-10-21 FRED devolvio una pagina HTML, se escribio un
+    sp500.csv vacio y los 390 LOOKUP de Comparativa dieron #N/A)."""
+    path = os.path.join(WORK, f'{name}.csv')
+    if not rows:
+        raise ValueError(f'{name}: la fuente devolvio 0 filas')
+    previas = count_rows(path)
+    if previas and len(rows) < 0.8 * previas:
+        raise ValueError(f'{name}: devolvio {len(rows)} filas pero el historial guardado tiene {previas} (truncado?)')
+    ultimo = max(r[date_key] for r in rows)
+    ultimo_fecha = dt.date.fromisoformat(ultimo if len(ultimo) > 7 else ultimo + '-01')
+    edad = (dt.date.today() - ultimo_fecha).days
+    if edad > max_age_days:
+        raise ValueError(f'{name}: el ultimo dato es de {ultimo} ({edad} dias; se esperaba <= {max_age_days})')
+    tmp = path + '.tmp'
+    with open(tmp, 'w', newline='', encoding='utf-8') as f:
+        w = csv.DictWriter(f, fieldnames=fieldnames)
+        w.writeheader()
+        w.writerows(rows)
+    os.replace(tmp, path)
+    print(f'{name}.csv: {len(rows)} filas ({rows[0][date_key]} a {rows[-1][date_key]})')
+
+
+def yahoo_series(symbol):
+    desde_ts = int(dt.datetime.combine(dt.date.fromisoformat(FECHA_DESDE), dt.time()).timestamp())
+    hasta_ts = int(dt.datetime.combine(dt.date.fromisoformat(FECHA_HASTA) + dt.timedelta(days=1), dt.time()).timestamp())
+    resp = requests.get(
+        f'https://query1.finance.yahoo.com/v8/finance/chart/{symbol}',
+        params={'period1': desde_ts, 'period2': hasta_ts, 'interval': '1d'},
+        headers=HEADERS, timeout=30,
+    )
+    resp.raise_for_status()
+    result = resp.json()['chart']['result'][0]
+    rows = []
+    for ts, close in zip(result['timestamp'], result['indicators']['quote'][0]['close']):
+        if close is None:
+            continue
+        # Merval cotiza en Buenos Aires (UTC-3), el S&P 500 en Nueva York: usar UTC-3 para
+        # ambos mantiene la fecha correcta (los cierres de NY son ~17-18hs ART, mismo dia).
+        fecha = dt.datetime.fromtimestamp(ts, tz=dt.timezone(dt.timedelta(hours=-3))).date().isoformat()
+        rows.append({'fecha': fecha, 'valor': round(close, 2)})
+    return rows
+
+
 def fetch_dolar_bna():
     session = requests.Session()
     page = session.get(
@@ -125,12 +196,7 @@ def fetch_dolar_bna():
         venta = row['Venta'].strip().replace('.', '').replace(',', '.')
         rows.append({'fecha': fecha, 'compra': float(compra), 'venta': float(venta)})
     rows.sort(key=lambda r: r['fecha'])
-    out = os.path.join(WORK, 'dolar_bna.csv')
-    with open(out, 'w', newline='', encoding='utf-8') as f:
-        w = csv.DictWriter(f, fieldnames=['fecha', 'compra', 'venta'])
-        w.writeheader()
-        w.writerows(rows)
-    print(f'dolar_bna.csv: {len(rows)} filas ({rows[0]["fecha"] if rows else "-"} a {rows[-1]["fecha"] if rows else "-"})')
+    write_series('dolar_bna', ['fecha', 'compra', 'venta'], rows, 'fecha', max_age_days=10)
 
 
 def fetch_ipc_indec():
@@ -158,15 +224,13 @@ def fetch_ipc_indec():
             'var_interanual_pct': None if v_ia == 'NA' else float(v_ia),
         })
     rows.sort(key=lambda r: r['periodo'])
-    out = os.path.join(WORK, 'ipc_indec.csv')
-    with open(out, 'w', newline='', encoding='utf-8') as f:
-        w = csv.DictWriter(f, fieldnames=['periodo', 'fecha_fin_mes', 'indice', 'var_mensual_pct', 'var_interanual_pct'])
-        w.writeheader()
-        w.writerows(rows)
-    print(f'ipc_indec.csv: {len(rows)} filas ({rows[0]["periodo"] if rows else "-"} a {rows[-1]["periodo"] if rows else "-"})')
+    # el INDEC publica el IPC de un mes a mediados del siguiente: el ultimo 'fecha_fin_mes' puede
+    # tener hasta ~45 dias de antiguedad y es normal; 75 deja margen sin dar por bueno algo viejo.
+    write_series('ipc_indec', ['periodo', 'fecha_fin_mes', 'indice', 'var_mensual_pct', 'var_interanual_pct'],
+                 rows, 'fecha_fin_mes', max_age_days=75)
 
 
-def fetch_sp500():
+def fetch_sp500_fred():
     # requests/urllib3 stalls against fred.stlouisfed.org's Akamai bot-protection front door
     # (works fine with plain curl), so shell out instead of using the requests session.
     import subprocess
@@ -178,6 +242,10 @@ def fetch_sp500():
         ['curl', '-s', '--max-time', '30', url],
         capture_output=True, text=True, check=True,
     )
+    # En mantenimiento FRED responde HTTP 200 con una pagina HTML: hay que chequear el contenido.
+    if not result.stdout.lstrip().startswith('observation_date'):
+        raise ValueError('FRED no devolvio un CSV (mantenimiento o bloqueo): '
+                         + result.stdout.strip()[:80].replace('\n', ' '))
     reader = csv.DictReader(io.StringIO(result.stdout))
     rows = []
     for row in reader:
@@ -185,53 +253,39 @@ def fetch_sp500():
         if val in ('.', ''):
             continue
         rows.append({'fecha': row['observation_date'], 'valor': float(val)})
-    out = os.path.join(WORK, 'sp500.csv')
-    with open(out, 'w', newline='', encoding='utf-8') as f:
-        w = csv.DictWriter(f, fieldnames=['fecha', 'valor'])
-        w.writeheader()
-        w.writerows(rows)
-    print(f'sp500.csv: {len(rows)} filas ({rows[0]["fecha"] if rows else "-"} a {rows[-1]["fecha"] if rows else "-"})')
+    write_series('sp500', ['fecha', 'valor'], rows, 'fecha', max_age_days=10)
+
+
+def fetch_sp500():
+    """Primaria: FRED. Si falla o devuelve algo invalido, respaldo: Yahoo ^GSPC (se avisa y
+    queda documentado en la hoja Fuentes, porque cambia de donde sale el dato)."""
+    try:
+        fetch_sp500_fred()
+    except Exception as e:
+        print(f'AVISO: FRED no sirvio para el S&P 500 ({e}). Uso el respaldo (Yahoo ^GSPC).')
+        write_series('sp500', ['fecha', 'valor'], yahoo_series('%5EGSPC'), 'fecha', max_age_days=10)
+        USED_SOURCE['sp500'] = FUENTE_SP500_RESPALDO
 
 
 def fetch_merval():
-    desde_ts = int(dt.datetime.combine(dt.date.fromisoformat(FECHA_DESDE), dt.time()).timestamp())
-    hasta_ts = int(dt.datetime.combine(dt.date.fromisoformat(FECHA_HASTA) + dt.timedelta(days=1), dt.time()).timestamp())
-    resp = requests.get(
-        'https://query1.finance.yahoo.com/v8/finance/chart/%5EMERV',
-        params={'period1': desde_ts, 'period2': hasta_ts, 'interval': '1d'},
-        headers=HEADERS, timeout=30,
-    )
-    resp.raise_for_status()
-    data = resp.json()
-    result = data['chart']['result'][0]
-    timestamps = result['timestamp']
-    closes = result['indicators']['quote'][0]['close']
-    rows = []
-    for ts, close in zip(timestamps, closes):
-        if close is None:
-            continue
-        fecha = dt.datetime.fromtimestamp(ts, tz=dt.timezone(dt.timedelta(hours=-3))).date().isoformat()
-        rows.append({'fecha': fecha, 'valor': round(close, 2)})
-    out = os.path.join(WORK, 'merval.csv')
-    with open(out, 'w', newline='', encoding='utf-8') as f:
-        w = csv.DictWriter(f, fieldnames=['fecha', 'valor'])
-        w.writeheader()
-        w.writerows(rows)
-    print(f'merval.csv: {len(rows)} filas ({rows[0]["fecha"] if rows else "-"} a {rows[-1]["fecha"] if rows else "-"})')
+    write_series('merval', ['fecha', 'valor'], yahoo_series('%5EMERV'), 'fecha', max_age_days=10)
 
 
-def main():
+def write_fuentes():
+    fuentes = dict(FUENTES)
+    fuentes.update(USED_SOURCE)  # si hubo respaldo, la hoja Fuentes dice la verdad
     with open(os.path.join(WORK, 'fuentes_indicadores.json'), 'w', encoding='utf-8') as f:
         json.dump({
             'generado': dt.datetime.now().isoformat(timespec='seconds'),
             'rango_solicitado': [FECHA_DESDE, FECHA_HASTA],
-            'fuentes': FUENTES,
+            'fuentes': fuentes,
         }, f, ensure_ascii=False, indent=2)
 
+
+def main():
     # Cada fuente es independiente: si una esta caida o cambio de formato, no tiene que
-    # tirar abajo a las otras 3 ni cortar toda la corrida semanal. Si una falla, se deja
-    # el CSV de la corrida anterior tal cual (con eso alcanza para no tener error de fecha
-    # faltante en el Excel; solo va a quedar un poco desactualizada esa serie puntual).
+    # tirar abajo a las otras 3 ni cortar toda la corrida. Si una falla, write_series NO toca
+    # el CSV anterior (queda un poco desactualizado, pero valido) y se avisa.
     fallidas = []
     for nombre, fn in (('dolar_bna', fetch_dolar_bna), ('ipc_indec', fetch_ipc_indec),
                         ('sp500', fetch_sp500), ('merval', fetch_merval)):
@@ -241,6 +295,10 @@ def main():
             fallidas.append(nombre)
             print(f'AVISO: no se pudo actualizar {nombre} ({e}). Se deja el dato anterior sin tocar.')
 
+    write_fuentes()
+
+    if USED_SOURCE:
+        print(f'AVISO: se uso una fuente de respaldo para: {", ".join(USED_SOURCE)} (ver hoja Fuentes).')
     if fallidas:
         print(f'fetch_indicadores.py: {len(fallidas)} fuente(s) fallaron: {", ".join(fallidas)}')
         sys.exit(1)

@@ -64,19 +64,39 @@ def parse_fecha_valuacion(s, number_format='ar'):
         return None
 
 
+def looks_like_cartera_report(fname):
+    """El nombre sigue alguno de los formatos de reporte de cartera conocidos."""
+    return bool(FNAME_NEW.match(fname) or FNAME_OLD_A.match(fname) or FNAME_OLD_B.match(fname))
+
+
 def main():
+    # La regla de Mail guarda TODO .pdf que llega del remitente (certificados de retencion,
+    # comunicados, etc.), no solo los reportes de cartera. Lo que no es un reporte se ignora
+    # sin drama; pero un archivo que SI parece un reporte (por el nombre) y no se puede leer
+    # es un cliente-semana que se pierde en silencio, asi que eso se reporta como aviso.
     files = sorted(glob.glob(os.path.join(FOLDER, '*.pdf')))
     results = []
     errors = []
+    ignored = []
     for path in files:
         fname = os.path.basename(path)
         try:
             data = parse_pdf(path)
         except Exception as e:
-            errors.append({"file": fname, "error": str(e)})
+            if looks_like_cartera_report(fname):
+                errors.append({"file": fname, "error": str(e)})
+            else:
+                ignored.append(fname)
             continue
 
-        if data.get('comitente', '').startswith('(Varios'):
+        if not data.get('comitente') or not data.get('fecha_valuacion'):
+            if looks_like_cartera_report(fname):
+                errors.append({"file": fname, "error": "parece un reporte de cartera pero no se pudo leer el comitente/fecha"})
+            else:
+                ignored.append(fname)
+            continue
+
+        if data['comitente'].startswith('(Varios'):
             data['comitente'] = 'CONSOLIDADO'
             data['cliente_nombre'] = 'CONSOLIDADO (varias cuentas)'
 
@@ -94,9 +114,15 @@ def main():
     with open(os.path.join(OUT, 'all_carteras.json'), 'w', encoding='utf-8') as f:
         json.dump(results, f, ensure_ascii=False, indent=1)
 
-    print(f"parsed {len(results)} files, {len(errors)} errors")
+    print(f"parsed {len(results)} files, {len(errors)} errors, {len(ignored)} ignored (not cartera reports)")
+    for name in ignored:
+        print(" ignorado (no es un reporte de cartera):", name)
     for e in errors:
         print(" ERROR:", e['file'], '->', e['error'])
+
+    # run_all.py lee esto para convertir los errores en una notificacion (sin cortar la corrida)
+    with open(os.path.join(OUT, 'extract_warnings.json'), 'w', encoding='utf-8') as f:
+        json.dump({'errors': errors, 'ignored': ignored}, f, ensure_ascii=False, indent=1)
 
     # sanity: any file where fecha missing entirely
     missing = [r['file'] for r in results if not r['fecha_resolved']]

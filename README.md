@@ -28,12 +28,14 @@ cd "/Users/Usuario/Library/CloudStorage/OneDrive-Personal/SBS/reportes/_scripts"
 python3 run_all.py
 ```
 
-Esto ya corre solo **todos los lunes a las 16:30** (30 min después de que suele llegar el
-mail de la casa de bolsa (remitente configurado en la regla de Mail) con los reportes de cartera). Ver `Automatización`
-más abajo. Para forzar una corrida manual (por ejemplo después de cargar un nuevo
-`resumen-*.xlsx` de cuenta corriente), simplemente corré el comando de arriba.
+Esto ya corre solo: **apenas aparecen reportes nuevos en `reportes/`** (los guarda la regla
+de Mail, o los dejás vos a mano) se actualizan los dos Excel, y te llega una notificación
+"Carteras SBS actualizadas". Ver `Automatización` más abajo. Para forzar una corrida manual
+(por ejemplo después de cargar un nuevo `resumen-*.xlsx` de cuenta corriente) corré el
+comando de arriba, o `python3 auto_update.py --force` para que pase por el mismo camino
+que la automática.
 
-Un log de la última corrida automática queda en `_work/run_log.txt`.
+Log de las corridas automáticas: `~/Library/Logs/sbs-carteras/auto_update.log`.
 
 ## El pipeline, paso a paso
 
@@ -61,8 +63,8 @@ actualizan igual, y la que falló simplemente deja el CSV de la semana anterior 
 en vez de romper todo). Los pasos 1, 2, 4 y 5 sí son obligatorios — si fallan, no hay nada
 usable para armar, así que `run_all.py` corta ahí. Cualquier falla (obligatoria o no) y
 cualquier problema que encuentre `validate_workbook.py` disparan una notificación nativa
-de macOS además de quedar en `_work/run_log.txt` — para que un fallo en la corrida
-automática de los lunes no pase desapercibido.
+de macOS además de quedar en `~/Library/Logs/sbs-carteras/auto_update.log` — para que un
+fallo en la corrida automática no pase desapercibido.
 
 ### 1. `parse_carteras.py` + `batch_extract.py` — reportes de cartera (PDF)
 
@@ -189,8 +191,8 @@ exacto de cada movimiento (no un tipo de cambio promedio).
 
 `openpyxl` escribe las fórmulas como texto pero **no las calcula** — si no se recalcula,
 cualquier programa que lea "el valor" de una celda (pandas, `data_only=True`, o el propio
-Excel hasta que vos le des F9) ve `None`. `run_all.py` corre el `recalc.py` de la skill
-de xlsx (headless, vía LibreOffice) sobre los dos archivos después de construirlos. Si
+Excel hasta que vos le des F9) ve `None`. `run_all.py` corre el `recalc.py` (copia propia en `vendor/xlsx_recalc/`, originalmente de la skill
+de xlsx) (headless, vía LibreOffice) sobre los dos archivos después de construirlos. Si
 alguna vez ese script no aparece (se movió la instalación de Claude Code), `run_all.py`
 lo avisa por consola y sigue sin recalcular — abrir el archivo una vez en Excel de
 verdad también resuelve el problema.
@@ -203,14 +205,50 @@ Dos piezas, ninguna necesita contraseñas:
    alta a mano por el usuario en Mail → Ajustes → Reglas: *De contiene
    la casa de bolsa (remitente configurado en la regla de Mail) → Ejecutar AppleScript → GuardarCarteraSBS*) que corre
    `GuardarCarteraSBS.applescript` (instalado también como `.scpt` compilado en
-   `~/Library/Application Scripts/com.apple.mail/`). Guarda cualquier adjunto `.pdf` del
-   mail directo en `reportes/`.
-2. **Corrida semanal del pipeline.** LaunchAgent
+   `~/Library/Application Scripts/com.apple.mail/`). Guarda **todo** adjunto `.pdf` del
+   mail en `reportes/` — incluidos los que no son reportes de cartera (p. ej. un
+   "Certificado de Retención"); el pipeline los ignora (ver `batch_extract.py`).
+2. **Actualización automática de los Excel al aparecer archivos nuevos** (rediseñada
+   2026-10-21; ver el historial de abajo de por qué). LaunchAgent
    `~/Library/LaunchAgents/com.andresgianfelici.sbs-carteras.plist` (label
-   `com.andresgianfelici.sbs-carteras`), corre `run_all.py` todos los lunes 16:30.
-   Revisar estado: `launchctl list | grep sbs-carteras`. Si el mail empieza a llegar
-   en otro horario, editar `StartCalendarInterval` en el `.plist` y volver a cargarlo
-   (`launchctl unload` + `launchctl load`).
+   `com.andresgianfelici.sbs-carteras`; la copia versionada vive en esta carpeta) que
+   lanza `auto_update.py` por dos vías: `WatchPaths` sobre `reportes/` (apenas cambia su
+   contenido) y `StartInterval` de 30 min + `RunAtLoad` como red de seguridad.
+   `auto_update.py` calcula una huella (nombre+tamaño de todos los `*.pdf` y
+   `resumen-*.xlsx`) y la compara con la de la última corrida exitosa
+   (`_work/auto_update_state.json`); si no cambió, sale en milisegundos. Si cambió,
+   espera a que termine de llegar el lote (el archivo más nuevo tiene que tener ≥90 s —
+   el mail trae ~11 PDF y no tiene sentido arrancar con 3), corre `run_all.py` **una**
+   vez, y vuelve a mirar por si llegaron más durante la corrida. Un candado evita dos
+   corridas simultáneas. Si el pipeline falla avisa y no reintenta la misma huella por 6 h
+   (evita una notificación cada 30 min). Al terminar bien manda una notificación
+   "Carteras SBS actualizadas" — a propósito: la ausencia de ese aviso después de un mail
+   es la señal de que algo no anduvo.
+
+   - Log: `~/Library/Logs/sbs-carteras/auto_update.log` (y `launchd.log` al lado).
+   - Estado: `launchctl print gui/$(id -u)/com.andresgianfelici.sbs-carteras`, o
+     `python3 auto_update.py --status`. Forzar una corrida: `python3 auto_update.py --force`.
+
+**Historial de por qué se rediseñó (no repetir estos errores):** la primera versión corría
+`run_all.py` solo los lunes 16:30 y **falló en silencio 7 semanas** (31/08 → 21/10, los
+Excel quedaron clavados en el 1/9 mientras los PDFs seguían llegando). Causas:
+- launchd no puede abrir un archivo de log que viva dentro de la carpeta de OneDrive
+  (`~/Library/CloudStorage/...`): el job moría al arrancar con `last exit code = 78
+  (EX_CONFIG)` y un log vacío — antes de que Python corriera una sola línea, así que
+  ni siquiera los avisos del propio pipeline podían dispararse. Ojo: Python *sí* puede
+  leer/escribir en OneDrive desde launchd (se probó); el problema es solo el
+  `StandardOutPath`/`StandardErrorPath`. Por eso el log va a `~/Library/Logs/`.
+- Un horario fijo es frágil (el mail no siempre llega a la misma hora): ahora se dispara
+  por el evento de "llegó algo", no por el reloj.
+- `notify()` armaba el AppleScript con `repr()` de Python (comillas simples; AppleScript
+  solo entiende dobles) y tragaba el error: **las notificaciones nunca se mostraron**.
+  Ahora `notify.py` pasa el texto por argumentos (`argv`) a `osascript`.
+- El pipeline asumía que todo `.pdf` de `reportes/` era una cartera; un "Certificado de
+  Retención" que llegó por mail lo tiró abajo (`comitente = None`). Ahora lo ignora, y un
+  archivo que *sí parece* reporte (por el nombre) pero no se puede leer se reporta como
+  aviso (sin cortar la actualización del resto).
+- `recalc.py` se buscaba en el caché interno de Claude (ruta con IDs de sesión): ahora hay
+  una copia propia en `vendor/xlsx_recalc/` (el caché queda solo de respaldo).
 
 Los `resumen-*.xlsx` de cuenta corriente (QuickTrade) siguen siendo manuales — el
 usuario los exporta él mismo desde el sitio y los deja en `reportes/`. No hay forma

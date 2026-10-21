@@ -15,13 +15,25 @@ the console output) so a failure in the unattended Monday run doesn't just sit u
 _work/run_log.txt.
 """
 import glob
+import json
 import os
 import subprocess
 import sys
 
+from notify import notify
+
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 OUTPUT_XLSX = os.path.join(SCRIPTS_DIR, '..', '..', 'Consolidado_Carteras_SBS.xlsx')
 FICHAS_XLSX = os.path.join(SCRIPTS_DIR, '..', '..', 'Fichas_Clientes.xlsx')
+
+STATUS_PATH = os.path.join(SCRIPTS_DIR, '_work', 'last_run_status.json')
+EXIT_WITH_WARNINGS = 3  # el pipeline completo, pero hay algo que revisar (auto_update.py lo distingue de "OK")
+
+
+def write_status(warnings, notes):
+    with open(STATUS_PATH, 'w', encoding='utf-8') as f:
+        json.dump({'warnings': warnings, 'notes': notes}, f, ensure_ascii=False, indent=1)
+
 
 # (script, required) - required=False means "continue the run even if this fails"
 STEPS = [
@@ -32,8 +44,10 @@ STEPS = [
     ('build_workbook.py', True),
 ]
 
-# Path to the xlsx skill's recalc.py (recalculates formulas via headless LibreOffice).
-# If the Claude Code skills cache path changes, update this glob or hardcode a new path.
+# recalc.py recalcula las formulas via LibreOffice headless. Se usa la copia propia del
+# proyecto (vendor/) para no depender del cache interno de Claude, que puede moverse o
+# desaparecer; el glob al cache queda solo como respaldo.
+VENDORED_RECALC = os.path.join(SCRIPTS_DIR, 'vendor', 'xlsx_recalc', 'recalc.py')
 RECALC_GLOB = os.path.expanduser(
     '~/Library/Application Support/Claude/local-agent-mode-sessions/skills-plugin/'
     '*/*/skills/xlsx/scripts/recalc.py'
@@ -41,23 +55,15 @@ RECALC_GLOB = os.path.expanduser(
 
 
 def find_recalc_script():
+    if os.path.exists(VENDORED_RECALC):
+        return VENDORED_RECALC
     matches = glob.glob(RECALC_GLOB)
     return matches[0] if matches else None
 
 
-def notify(title, message):
-    """Native macOS notification - best-effort, never raises (a broken notification
-    should never be the reason the pipeline itself reports failure)."""
-    print(f'[notificacion] {title}: {message}')
-    try:
-        script = f'display notification {message!r} with title {title!r} sound name "Basso"'
-        subprocess.run(['osascript', '-e', script], timeout=10, capture_output=True)
-    except Exception as e:
-        print(f'(no se pudo mostrar la notificacion nativa: {e})')
-
-
 def main():
-    warnings = []
+    warnings = []  # problemas: el resultado puede estar mal -> exit 3
+    notes = []     # informativo: el resultado esta bien pero conviene saberlo
 
     for step, required in STEPS:
         print(f'--- running {step} ---')
@@ -65,9 +71,30 @@ def main():
         if result.returncode != 0:
             if required:
                 notify('Pipeline SBS: se cortó',
-                       f'{step} falló y es un paso obligatorio. Nada se actualizó. Ver run_log.txt.')
+                       f'{step} falló y es un paso obligatorio. Nada se actualizó. Ver ~/Library/Logs/sbs-carteras/auto_update.log.')
                 sys.exit(1)
-            warnings.append(f'{step} fallo (no bloqueante) - revisar _work/run_log.txt')
+            warnings.append(f'{step} fallo (no bloqueante) - ver ~/Library/Logs/sbs-carteras/auto_update.log')
+
+    # Reportes que parecen de cartera pero no se pudieron leer (batch_extract los deja
+    # anotados): no cortan la corrida, pero hay que avisar - es un cliente-semana faltante.
+    try:
+        with open(os.path.join(SCRIPTS_DIR, '_work', 'extract_warnings.json'), encoding='utf-8') as f:
+            extract_errors = json.load(f).get('errors', [])
+        if extract_errors:
+            nombres = ', '.join(e['file'] for e in extract_errors[:3]) + ('...' if len(extract_errors) > 3 else '')
+            warnings.append(f'{len(extract_errors)} reporte(s) de cartera no se pudieron leer: {nombres}')
+    except (FileNotFoundError, ValueError):
+        pass
+
+    # Si alguna serie de indicadores se tomo de una fuente de respaldo, no es un error pero
+    # cambia de donde sale el dato (y el usuario pidio fuentes verificables): se informa.
+    try:
+        with open(os.path.join(SCRIPTS_DIR, '_work', 'fuentes_indicadores.json'), encoding='utf-8') as f:
+            for clave, meta in json.load(f).get('fuentes', {}).items():
+                if 'RESPALDO ACTIVO' in meta.get('tipo', ''):
+                    notes.append(f"{meta['descripcion']}: fuente de respaldo ({meta['fuente'].split(',')[0]})")
+    except (FileNotFoundError, ValueError):
+        pass
 
     recalc_script = find_recalc_script()
     if not recalc_script:
@@ -75,7 +102,8 @@ def main():
                'NO se recalcularon. Abrilos una vez en Excel para que tomen los valores.')
         print('WARNING:', msg)
         notify('Pipeline SBS: falta recalcular', msg)
-        return
+        write_status([msg], notes)
+        sys.exit(EXIT_WITH_WARNINGS)
 
     env = os.environ.copy()
     lo_bin = '/Applications/LibreOffice.app/Contents/MacOS'
@@ -97,10 +125,11 @@ def main():
     if result.returncode != 0:
         warnings.append('validate_workbook.py encontró problemas - ver el detalle arriba en el log')
 
+    write_status(warnings, notes)
     if warnings:
-        notify('Pipeline SBS: terminó con avisos', ' | '.join(warnings))
-    else:
-        print('Pipeline SBS: todo OK, sin avisos.')
+        notify('Pipeline SBS: terminó con problemas', ' | '.join(warnings))
+        sys.exit(EXIT_WITH_WARNINGS)
+    print('Pipeline SBS: todo OK' + (f" (notas: {' | '.join(notes)})" if notes else ', sin avisos.'))
 
 
 if __name__ == '__main__':

@@ -7,22 +7,35 @@
 	<key>ProgramArguments</key>
 	<array>
 		<string>/Library/Frameworks/Python.framework/Versions/3.10/bin/python3</string>
-		<string>/Users/Usuario/Library/CloudStorage/OneDrive-Personal/SBS/reportes/_scripts/run_all.py</string>
+		<string>/Users/Usuario/Library/CloudStorage/OneDrive-Personal/SBS/reportes/_scripts/auto_update.py</string>
 	</array>
-	<key>StartCalendarInterval</key>
-	<dict>
-		<key>Weekday</key>
-		<integer>1</integer>
-		<key>Hour</key>
-		<integer>16</integer>
-		<key>Minute</key>
-		<integer>30</integer>
-	</dict>
-	<key>StandardOutPath</key>
-	<string>/Users/Usuario/Library/CloudStorage/OneDrive-Personal/SBS/reportes/_scripts/_work/run_log.txt</string>
-	<key>StandardErrorPath</key>
-	<string>/Users/Usuario/Library/CloudStorage/OneDrive-Personal/SBS/reportes/_scripts/_work/run_log.txt</string>
+	<!-- Se dispara apenas cambia el contenido de la carpeta de reportes (Mail guarda los PDF,
+	     o se deja un resumen-*.xlsx a mano). auto_update.py decide si hay algo nuevo de
+	     verdad; si no, sale al instante. -->
+	<key>WatchPaths</key>
+	<array>
+		<string>/Users/Usuario/Library/CloudStorage/OneDrive-Personal/SBS/reportes</string>
+	</array>
+	<!-- Red de seguridad: revisa cada 30 min por si se pierde algun evento. -->
+	<key>StartInterval</key>
+	<integer>1800</integer>
 	<key>RunAtLoad</key>
-	<false/>
+	<true/>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin</string>
+		<key>PYTHONIOENCODING</key>
+		<string>utf-8</string>
+		<key>LC_ALL</key>
+		<string>en_US.UTF-8</string>
+	</dict>
+	<!-- El log va afuera de OneDrive a proposito: launchd no puede abrir un archivo de log
+	     que viva dentro de la carpeta de OneDrive (la tarea falla al arrancar con exit 78
+	     y no deja ningun rastro). -->
+	<key>StandardOutPath</key>
+	<string>/Users/Usuario/Library/Logs/sbs-carteras/launchd.log</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/Usuario/Library/Logs/sbs-carteras/launchd.log</string>
 </dict>
 </plist>
