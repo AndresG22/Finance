@@ -972,6 +972,59 @@ for cliente_fs in clients:
     factsheet_sheet_names.append(build_factsheet(cliente_fs))
 
 # tab colors
+# ---------------------------------------------------------------------------
+# 13) Rendimiento (metricas de rendimiento.py; valores calculados en Python, no formulas:
+#     TWR y drawdown encadenan tramos y XIRR necesita una busqueda numerica)
+# ---------------------------------------------------------------------------
+REND_PATH = os.path.join(WORK, 'rendimiento.csv')
+HAY_RENDIMIENTO = os.path.exists(REND_PATH)
+if HAY_RENDIMIENTO:
+    df_rend = pd.read_csv(REND_PATH, dtype={'cuenta': str})
+    df_rend = df_rend[df_rend['plataforma'] == 'SBS']
+    wsR = wb.create_sheet('Rendimiento')
+    add_title(wsR, 'Rendimiento y riesgo por cliente (USD)',
+              'Desde el primer hasta el ultimo reporte de cada cliente. Calculado por rendimiento.py; ver notas al pie.')
+    HDRR = 4
+    rend_cols = [
+        ('Cliente', 'titular', None, 28), ('Comitente', 'cuenta', None, 11),
+        ('Desde', 'desde', 'dd/mm/yyyy', 11), ('Hasta', 'hasta', 'dd/mm/yyyy', 11),
+        ('Reportes', 'fotos', '0', 9), ('Valor inicial', 'valor_inicial_usd', USD_FMT, 13),
+        ('Valor final', 'valor_final_usd', USD_FMT, 13), ('Aportes netos', 'aportes_netos_usd', USD_FMT, 13),
+        ('Resultado', 'resultado_usd', USD_FMT, 13), ('Simple ajustado', 'rend_simple', PCT_FMT_SIGNED, 10),
+        ('TWR', 'twr', PCT_FMT_SIGNED, 10), ('TWR anual', 'twr_anual', PCT_FMT_SIGNED, 10),
+        ('XIRR anual', 'xirr', PCT_FMT_SIGNED, 10), ('Volatilidad anual', 'volatilidad_anual', PCT_FMT, 11),
+        ('Caida maxima', 'max_drawdown', PCT_FMT_SIGNED, 10), ('Rend. / riesgo', 'rend_riesgo', '0.00', 9),
+        ('Dolar BNA', 'dolar_bna', PCT_FMT_SIGNED, 10), ('IPC', 'ipc', PCT_FMT_SIGNED, 10),
+        ('Merval USD', 'merval_usd', PCT_FMT_SIGNED, 10), ('S&P 500', 'sp500', PCT_FMT_SIGNED, 10),
+    ]
+    for i, (label, _, _, _) in enumerate(rend_cols, start=1):
+        wsR.cell(row=HDRR, column=i, value=label)
+    style_header_row(wsR, HDRR, len(rend_cols))
+    autosize(wsR, [w for _, _, _, w in rend_cols])
+    wsR.freeze_panes = wsR.cell(row=HDRR + 1, column=3)
+    for r_i, (_, row) in enumerate(df_rend.iterrows(), start=HDRR + 1):
+        for c_i, (_, key, fmt, _) in enumerate(rend_cols, start=1):
+            value = row[key]
+            if pd.isna(value):
+                value = None
+            elif key in ('desde', 'hasta'):
+                value = pd.to_datetime(value).date()
+            cell = wsR.cell(row=r_i, column=c_i, value=value)
+            cell.font, cell.border = NORMAL_FONT, BORDER
+            if fmt:
+                cell.number_format = fmt
+    notas_r = HDRR + len(df_rend) + 2
+    for k, line in enumerate([
+        '- Simple ajustado: (valor final - aportes netos) / valor inicial - 1. Mismo criterio que la hoja Comparativa.',
+        '- TWR: rendimiento de la gestion, sin el efecto de cuando entra o sale plata (Dietz modificado entre reportes, encadenado).',
+        '- XIRR: tasa anual del cliente, que si depende de cuando aporto o retiro. Con menos de un ano de datos puede exagerar.',
+        '- TWR anual y rend./riesgo quedan en blanco con menos de un ano de datos: anualizar periodos cortos exagera.',
+        '- Volatilidad: desvio de los rendimientos entre reportes, anualizado. Caida maxima: peor baja desde un pico del indice TWR.',
+        '- Los clientes sin cuenta corriente cargada tienen aportes netos 0: ahi los tres rendimientos coinciden.',
+        '- Indicadores: variacion en el mismo periodo. Merval USD = Merval / Dolar BNA venta.',
+    ]):
+        wsR.cell(row=notas_r + k, column=1, value=line).font = SUBTITLE_FONT
+
 for name in ('Resumen', 'Informe Mensual', 'Evolucion USD', 'Composicion Cartera', 'Comparativa', 'Aportes y Retiros'):
     wb[name].sheet_properties.tabColor = '1F4E78'
 for name in factsheet_sheet_names:
@@ -983,6 +1036,9 @@ wb['Fuentes'].sheet_properties.tabColor = 'BF8F00'
 dashboard_sheets = ['Resumen', 'Informe Mensual', 'Evolucion USD', 'Composicion Cartera', 'Comparativa',
                     'Aportes y Retiros', 'Detalle Historico', 'Detalle Tipo Activo', 'Detalle Instrumentos',
                     'Indicadores', 'Fuentes']
+if HAY_RENDIMIENTO:
+    dashboard_sheets.insert(dashboard_sheets.index('Comparativa') + 1, 'Rendimiento')
+    wb['Rendimiento'].sheet_properties.tabColor = '1F4E78'
 
 # El workbook completo (con TODAS las hojas presentes) se guarda dos veces con distinta
 # visibilidad, en vez de mantener dos workbooks separados con formulas cruzadas entre

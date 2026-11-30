@@ -49,6 +49,7 @@ def test_parse_pdf_completo(tmp_path, fmt, rotated):
         ('TIPO_ACTIVO', 'PESOS', 'LIQUIDEZ'),
         ('TIPO_ACTIVO', 'PESOS', 'BONOS SOBERANOS'),
         ('MONEDA', 'PESOS', None),
+        ('TIPO_ACTIVO', 'USD', 'CEDEARS'),
         ('MONEDA', 'USD', None),
         ('GENERAL', None, None),
     ]

@@ -40,13 +40,14 @@ def _row(page, y, fmt, left, vn=None, ars=None, usd=None, pct=None, precio=None,
     if tir is not None:
         _put(page, X_TIR, y, _fmt(tir, fmt) + '%')
     if pct is not None:
-        _put(page, X_PCT, y, _fmt(pct, fmt) + '%')
+        _put(page, X_PCT, y, ('-' if pct < 0 else '') + _fmt(pct, fmt) + '%')
 
 
 def cartera_pdf(path, fmt='ar', comitente='12345', nombre='PEREZ JUAN', fecha='15/03/2026',
-                mep=1234.56, ccl=1250.0, rotated=False):
+                mep=1234.56, ccl=1250.0, rotated=False, escala=1.0):
     """Reporte de cartera con: Peso (liquidez, negativo), un bono con precio/TIR, un CEDEAR
-    en USD, subtotales por tipo y moneda, y Total general."""
+    en USD, subtotales por tipo y moneda, y Total general. `escala` multiplica los montos."""
+    k = escala
     src = fitz.open()
     page = src.new_page(width=PAGE_W, height=PAGE_H)
     _put(page, 40, 40, 'COMITENTE')
@@ -67,25 +68,27 @@ def cartera_pdf(path, fmt='ar', comitente='12345', nombre='PEREZ JUAN', fecha='1
 
     y = 100
     _row(page, y, fmt, [(X_MONEDA, 'PESOS'), (X_TIPO, 'LIQUIDEZ'), (X_INSTR, 'Peso')],
-         vn=-1500.5, ars=-1500.5, usd=-1.22, pct=-0.5)
+         vn=k * -1500.5, ars=k * -1500.5, usd=k * -1.22, pct=-0.5)
     y += 14
     _row(page, y, fmt, [(X_TIPO, 'Total'), (X_TIPO + 30, 'LIQUIDEZ')],
-         ars=-1500.5, usd=-1.22, pct=-0.5)
+         ars=k * -1500.5, usd=k * -1.22, pct=-0.5)
     y += 14
     _row(page, y, fmt, [(X_TIPO, 'BONOS'), (X_TIPO + 30, 'SOBERANOS'), (X_INSTR, 'BONO'), (X_INSTR + 30, 'AL30')],
-         precio=0.8512, tir=12.5, vn=100000, ars=85120, usd=68.95, pct=28.4)
+         precio=0.8512, tir=12.5, vn=k * 100000, ars=k * 85120, usd=k * 68.95, pct=28.4)
     y += 14
     _row(page, y, fmt, [(X_TIPO, 'Total'), (X_TIPO + 30, 'BONOS'), (X_TIPO + 60, 'SOBERANOS')],
-         ars=85120, usd=68.95, pct=28.4)
+         ars=k * 85120, usd=k * 68.95, pct=28.4)
     y += 14
-    _row(page, y, fmt, [(X_MONEDA, 'Total'), (X_MONEDA + 30, 'PESOS')], ars=83619.5, usd=67.73, pct=27.9)
+    _row(page, y, fmt, [(X_MONEDA, 'Total'), (X_MONEDA + 30, 'PESOS')], ars=k * 83619.5, usd=k * 67.73, pct=27.9)
     y += 14
     _row(page, y, fmt, [(X_MONEDA, 'USD'), (X_TIPO, 'CEDEARS'), (X_INSTR, 'CEDEAR'), (X_INSTR + 35, 'XYZ')],
-         precio=12.3456, vn=10, ars=216000, usd=175, pct=72.1)
+         precio=12.3456, vn=k * 10, ars=k * 216000, usd=k * 175, pct=72.1)
     y += 14
-    _row(page, y, fmt, [(X_MONEDA, 'Total'), (X_MONEDA + 30, 'USD')], ars=216000, usd=175, pct=72.1)
+    _row(page, y, fmt, [(X_TIPO, 'Total'), (X_TIPO + 30, 'CEDEARS')], ars=k * 216000, usd=k * 175, pct=72.1)
     y += 14
-    _row(page, y, fmt, [(X_MONEDA, 'Total'), (X_MONEDA + 30, 'general')], ars=299619.5, usd=242.73, pct=100)
+    _row(page, y, fmt, [(X_MONEDA, 'Total'), (X_MONEDA + 30, 'USD')], ars=k * 216000, usd=k * 175, pct=72.1)
+    y += 14
+    _row(page, y, fmt, [(X_MONEDA, 'Total'), (X_MONEDA + 30, 'general')], ars=k * 299619.5, usd=k * 242.73, pct=100)
 
     if not rotated:
         src.save(path)

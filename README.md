@@ -64,6 +64,22 @@ saldos personales: viven en OneDrive, nunca en el repo.
 **Tu cuenta de SBS en el panel.** Agregá tu número de comitente en `config.local.json`:
 `"comitentes_propios": ["..."]`. Sin eso, el panel muestra solo las otras plataformas.
 
+## Rendimiento (etapa 3)
+
+`rendimiento.py` corre después de `load_db.py` y deja `_work/rendimiento.csv`, que
+`build_workbook.py` vuelca en la hoja **Rendimiento** del Consolidado (al lado de
+Comparativa). Por cliente, en USD y desde su primer reporte:
+
+- **Simple ajustado**: el mismo criterio de siempre (valor final menos aportes netos, sobre el inicial).
+- **TWR** (Dietz modificado encadenado): el rendimiento de la gestión, sin el efecto de cuándo entra o sale plata.
+- **XIRR**: la tasa anual del cliente, que sí depende de cuándo aportó.
+- **Volatilidad anual**, **caída máxima** y **rendimiento/riesgo**.
+- **Indicadores en el mismo período**: dólar BNA, IPC, Merval en USD oficial y S&P 500.
+
+Estos números se calculan en Python (no son fórmulas): el TWR encadena tramos y el XIRR
+necesita una búsqueda numérica. Con menos de un año de datos, los valores anualizados
+quedan en blanco. Si el paso falla, el Consolidado se arma igual, sin esa hoja.
+
 ## Tests
 
 ```bash

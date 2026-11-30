@@ -40,10 +40,11 @@ STEPS = [
     ('build_dataframes.py', True),
     ('fetch_indicadores.py', False),
     ('batch_cuenta_corriente.py', True),
-    ('build_workbook.py', True),
-    # Base SQLite con todas las cuentas (SBS + otras plataformas) y el panel de patrimonio
-    # propio. No bloquean: si fallan, los dos Excel de SBS ya quedaron armados igual.
+    # Base SQLite con todas las cuentas (SBS + otras plataformas) y metricas de rendimiento.
+    # No bloquean: si fallan, los Excel se arman igual (sin la hoja Rendimiento).
     ('load_db.py', False),
+    ('rendimiento.py', False),
+    ('build_workbook.py', True),
     ('panel_propio.py', False),
 ]
 
