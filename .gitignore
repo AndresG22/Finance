@@ -1,0 +1,9 @@
+# Datos intermedios: se regeneran solos con run_all.py, no hace falta versionarlos.
+_work/
+__pycache__/
+*.pyc
+
+# Los .xlsx finales viven un nivel arriba (carpeta SBS/), fuera de este repo.
+
+# Numeros de cuenta de terceros: nunca al repo.
+excluded_comitentes.txt
