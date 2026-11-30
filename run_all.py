@@ -131,6 +131,12 @@ def main():
     if result.returncode != 0:
         warnings.append('validate_workbook.py encontró problemas - ver el detalle arriba en el log')
 
+    # Etapa 5: un informe por cliente. Necesita las fichas ya recalculadas (lee los valores).
+    print('--- informes por cliente (Entregas/) ---')
+    result = subprocess.run([sys.executable, os.path.join(SCRIPTS_DIR, 'entregas.py')])
+    if result.returncode != 0:
+        warnings.append('entregas.py no pudo armar los informes por cliente - ver el log')
+
     write_status(warnings, notes)
     if warnings:
         notify('Pipeline SBS: terminó con problemas', ' | '.join(warnings))

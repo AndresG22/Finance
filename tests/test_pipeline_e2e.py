@@ -104,13 +104,53 @@ def test_panel_incluye_sbs_propia_y_otras(corrida):
     assert 'CLIENTE UNO' not in str([c.value for row in wb['Tenencias'].iter_rows() for c in row])
 
 
-@pytest.mark.skipif(not SOFFICE, reason='LibreOffice no instalado')
-def test_excel_recalculados_pasan_la_validacion(corrida):
+@pytest.fixture(scope='module')
+def recalculado(corrida):
+    if not SOFFICE:
+        pytest.skip('LibreOffice no instalado')
     libros = [str(corrida['sbs'] / n) for n in
               ('Consolidado_Carteras_SBS.xlsx', 'Fichas_Clientes.xlsx', 'Panel_Patrimonio_Propio.xlsx')]
+    salidas = []
     for libro in libros:
         r = subprocess.run([sys.executable, os.path.join(ROOT, 'vendor', 'xlsx_recalc', 'recalc.py'), libro, '170'],
                            capture_output=True, text=True)
-        assert '"total_errors": 0' in r.stdout, r.stdout[-2000:]
+        salidas.append(r.stdout)
+    return libros, salidas
+
+
+def test_excel_recalculados_pasan_la_validacion(recalculado):
+    libros, salidas = recalculado
+    for out in salidas:
+        assert '"total_errors": 0' in out, out[-2000:]
     r = subprocess.run([sys.executable, 'validate_workbook.py', *libros], cwd=ROOT, capture_output=True, text=True)
     assert r.returncode == 0, r.stdout
+
+
+def test_ficha_tiene_rendimiento(corrida):
+    wb = load_workbook(corrida['sbs'] / 'Fichas_Clientes.xlsx')
+    textos = [c.value for row in wb['Ficha - CLIENTE UNO'].iter_rows(max_col=1) for c in row]
+    assert 'Rendimiento y riesgo (USD)' in textos
+    assert 'Rendimiento de la gestion (TWR)' in textos
+
+
+def test_entregas_un_archivo_por_cliente(corrida, recalculado):
+    r = subprocess.run([sys.executable, 'entregas.py'], cwd=ROOT, env=corrida['env'], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    carpetas = list((corrida['sbs'] / 'Entregas').iterdir())
+    assert len(carpetas) == 1
+    archivos = sorted(p.name for p in carpetas[0].iterdir())
+    # la cuenta propia (222) no se exporta
+    assert archivos == ['Informe de cartera - CLIENTE UNO - ' + carpetas[0].name + '.xlsx', '_Control_entregas.xlsx']
+    wb = load_workbook(carpetas[0] / archivos[0])
+    assert wb.sheetnames == ['Informe']
+    ws = wb['Informe']
+    celdas = [c.value for row in ws.iter_rows() for c in row if c.value is not None]
+    assert not any(isinstance(v, str) and v.startswith('=') for v in celdas)  # solo valores
+    assert 'YO MISMO' not in ' '.join(map(str, celdas))
+    assert ws['A2'].value == 'CLIENTE UNO'
+    assert len(ws._charts) == 2
+    assert any(isinstance(v, str) and v.startswith('Tu cartera pasó de USD') for v in celdas)
+    control = load_workbook(carpetas[0] / '_Control_entregas.xlsx')['Control']
+    fila = [c.value for c in control[5]]
+    assert fila[0] == 'CLIENTE UNO' and fila[1] == '111'
+    assert fila[5] > 0 and fila[7] in ('OK', 'Desactualizada: pedir resumen nuevo')

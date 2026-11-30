@@ -748,6 +748,72 @@ def kpi_card(ws, row, col, label, formula_or_value, number_format, is_formula=Tr
     ws.merge_cells(start_row=row + 1, start_column=col, end_row=row + 1, end_column=col + 1)
 
 
+# Metricas de rendimiento.py (si corrio): van a la hoja Rendimiento y a un resumen en cada ficha.
+REND_PATH = os.path.join(WORK, 'rendimiento.csv')
+HAY_RENDIMIENTO = os.path.exists(REND_PATH)
+if HAY_RENDIMIENTO:
+    df_rend = pd.read_csv(REND_PATH, dtype={'cuenta': str})
+    df_rend = df_rend[df_rend['plataforma'] == 'SBS']
+    rend_by_com = {str(r['cuenta']): r for _, r in df_rend.iterrows()}
+else:
+    rend_by_com = {}
+
+
+def rend_para_ficha(com):
+    """Metricas del cliente para la ficha, o None si faltan o son dudosas (ej. aportes sin cargar)."""
+    r = rend_by_com.get(str(com))
+    if r is None:
+        return None
+    val = lambda k: None if pd.isna(r.get(k)) else float(r[k])
+    m = {k: val(k) for k in ('twr', 'xirr', 'rend_simple', 'volatilidad_anual', 'max_drawdown', 'dias',
+                             'dolar_bna', 'ipc', 'merval_usd', 'sp500')}
+    if m['twr'] is None or (m['rend_simple'] or 0) > 1 or (m['twr'] or 0) > 1 or (m['max_drawdown'] or 0) <= -0.9:
+        return None
+    return m
+
+
+def ficha_rendimiento(ws, y, com):
+    """Bloque 'Rendimiento y riesgo' de la ficha (valores de rendimiento.py). Devuelve la fila siguiente."""
+    m = rend_para_ficha(com)
+    if not m:
+        return y
+    ws.cell(row=y, column=1, value='Rendimiento y riesgo (USD)').font = SECTION_FONT
+    y += 1
+    ws.cell(row=y, column=1, value=(
+        'Rendimiento de la gestion: sin el efecto de cuando entra o sale plata. '
+        'Comparado con los indicadores en el mismo periodo.')).font = SUBTITLE_FONT
+    y += 1
+    filas = [
+        ('Rendimiento de la gestion (TWR)', m['twr']),
+        ('Tasa anual segun tus aportes (XIRR)', m['xirr'] if (m['dias'] or 0) >= 365 else None),
+        ('Volatilidad anual', m['volatilidad_anual']),
+        ('Caida maxima desde un pico', m['max_drawdown']),
+        ('Dolar oficial BNA', m['dolar_bna']),
+        ('Inflacion (IPC)', m['ipc']),
+        ('Merval en USD', m['merval_usd']),
+        ('S&P 500', m['sp500']),
+    ]
+    for j, h in enumerate(['', 'Variacion']):
+        ws.cell(row=y, column=1 + j, value=h)
+    style_header_row(ws, y, 2, start_col=1)
+    y += 1
+    for label, v in filas:
+        if v is None:
+            continue
+        ws.cell(row=y, column=1, value=label).font = NORMAL_FONT
+        c = ws.cell(row=y, column=2, value=v)
+        c.number_format = PCT_FMT if label == 'Volatilidad anual' else PCT_FMT_SIGNED
+        c.font = NORMAL_FONT
+        y += 1
+    return y + 2
+
+
+def fecha_txt(ref):
+    """dd/mm/aaaa sin TEXT(): los codigos de fecha de TEXT dependen del idioma (AAAA en Excel en
+    castellano es el dia de la semana en LibreOffice en ingles), asi que se arma con DIA/MES/ANO."""
+    return f'TEXT(DAY({ref}),"00")&"/"&TEXT(MONTH({ref}),"00")&"/"&YEAR({ref})'
+
+
 def build_factsheet(cliente):
     com = client_com[cliente]
     ws = wb.create_sheet(safe_sheet_name(cliente))
@@ -774,7 +840,7 @@ def build_factsheet(cliente):
     dolar_col = get_column_letter(13)
     resumen_formula = (
         f'="Tu cartera pasó de USD "&TEXT(Comparativa!E{fr},"#,##0")&" a USD "&TEXT(Comparativa!E{lr},"#,##0")'
-        f'&" entre el "&TEXT(Comparativa!C{fr},"DD/MM/AAAA")&" y el "&TEXT(Comparativa!C{lr},"DD/MM/AAAA")'
+        f'&" entre el "&{fecha_txt(f"Comparativa!C{fr}")}&" y el "&{fecha_txt(f"Comparativa!C{lr}")}'
         f'&", un rendimiento {"ajustado por aportes y retiros " if tiene_flujos else ""}de "'
         f'&TEXT(Comparativa!{rend_col}{lr}/100-1,"+0.0%;-0.0%")'
         f'&". En el mismo período, la inflación (IPC) acumulada fue "&TEXT(Comparativa!{ipc_col}{lr}/100-1,"+0.0%;-0.0%")'
@@ -940,6 +1006,8 @@ def build_factsheet(cliente):
         y += 1
     y += 2
 
+    y = ficha_rendimiento(ws, y, com)
+
     footer = [
         'Rentabilidades pasadas no garantizan rentabilidades futuras. Este informe es a titulo informativo y no constituye asesoramiento financiero',
         'ni una recomendacion de inversion.',
@@ -976,11 +1044,7 @@ for cliente_fs in clients:
 # 13) Rendimiento (metricas de rendimiento.py; valores calculados en Python, no formulas:
 #     TWR y drawdown encadenan tramos y XIRR necesita una busqueda numerica)
 # ---------------------------------------------------------------------------
-REND_PATH = os.path.join(WORK, 'rendimiento.csv')
-HAY_RENDIMIENTO = os.path.exists(REND_PATH)
 if HAY_RENDIMIENTO:
-    df_rend = pd.read_csv(REND_PATH, dtype={'cuenta': str})
-    df_rend = df_rend[df_rend['plataforma'] == 'SBS']
     wsR = wb.create_sheet('Rendimiento')
     add_title(wsR, 'Rendimiento y riesgo por cliente (USD)',
               'Desde el primer hasta el ultimo reporte de cada cliente. Calculado por rendimiento.py; ver notas al pie.')
