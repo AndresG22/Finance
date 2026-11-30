@@ -45,9 +45,22 @@ EXCLUDED_COMITENTES_PATH = _get('excluded_comitentes_file',
 
 CONSOLIDADO_XLSX = os.path.join(OUTPUT_DIR, 'Consolidado_Carteras_SBS.xlsx')
 FICHAS_XLSX = os.path.join(OUTPUT_DIR, 'Fichas_Clientes.xlsx')
+PANEL_PROPIO_XLSX = os.path.join(OUTPUT_DIR, 'Panel_Patrimonio_Propio.xlsx')
+
+# Base SQLite con todo lo que junta el pipeline (se reconstruye en cada corrida).
+DB_PATH = _get('db_path', os.path.join(WORK_DIR, 'carteras.db'))
+
+# Fotos de cuentas fuera de SBS (Binance, Fiwind, ...): un CSV por plataforma y fecha.
+# Vive en la carpeta de reportes para que la automatizacion lo vea.
+OTRAS_CUENTAS_DIR = _get('otras_cuentas_dir', os.path.join(REPORTES_DIR, 'otras_cuentas'))
+
+# Comitentes de SBS que son cuentas propias (no de clientes). Se cargan en
+# config.local.json como "comitentes_propios": ["..."]: son datos personales, no van al repo.
+COMITENTES_PROPIOS = set(str(c) for c in (_LOCAL.get('comitentes_propios') or []))
 
 
 if __name__ == '__main__':
     for name in ('SCRIPTS_DIR', 'REPORTES_DIR', 'OUTPUT_DIR', 'WORK_DIR', 'LOG_DIR',
-                 'EXCLUDED_COMITENTES_PATH', 'CONSOLIDADO_XLSX', 'FICHAS_XLSX'):
+                 'EXCLUDED_COMITENTES_PATH', 'CONSOLIDADO_XLSX', 'FICHAS_XLSX',
+                 'PANEL_PROPIO_XLSX', 'DB_PATH', 'OTRAS_CUENTAS_DIR', 'COMITENTES_PROPIOS'):
         print(f'{name:26} {globals()[name]}')

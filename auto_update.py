@@ -44,7 +44,7 @@ from notify import notify
 from run_all import EXIT_WITH_WARNINGS, STATUS_PATH
 
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
-from config import REPORTES_DIR as REPORTES, WORK_DIR as WORK, LOG_DIR
+from config import REPORTES_DIR as REPORTES, WORK_DIR as WORK, LOG_DIR, OTRAS_CUENTAS_DIR
 STATE_PATH = os.path.join(WORK, 'auto_update_state.json')
 LOG_PATH = os.path.join(LOG_DIR, 'auto_update.log')
 LOCK_PATH = os.path.join(LOG_DIR, 'auto_update.lock')
@@ -77,7 +77,8 @@ def rotate_log():
 def snapshot():
     """(huella, cantidad de archivos, mtime del mas nuevo)."""
     files = sorted(glob.glob(os.path.join(REPORTES, '*.pdf')) +
-                   glob.glob(os.path.join(REPORTES, 'resumen-*.xlsx')))
+                   glob.glob(os.path.join(REPORTES, 'resumen-*.xlsx')) +
+                   glob.glob(os.path.join(OTRAS_CUENTAS_DIR, '*.csv')))
     items, newest = [], 0.0
     for f in files:
         try:

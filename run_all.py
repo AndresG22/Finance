@@ -23,7 +23,7 @@ import sys
 from notify import notify
 
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
-from config import WORK_DIR, CONSOLIDADO_XLSX as OUTPUT_XLSX, FICHAS_XLSX
+from config import WORK_DIR, CONSOLIDADO_XLSX as OUTPUT_XLSX, FICHAS_XLSX, PANEL_PROPIO_XLSX
 
 STATUS_PATH = os.path.join(WORK_DIR, 'last_run_status.json')
 EXIT_WITH_WARNINGS = 3  # el pipeline completo, pero hay algo que revisar (auto_update.py lo distingue de "OK")
@@ -41,6 +41,10 @@ STEPS = [
     ('fetch_indicadores.py', False),
     ('batch_cuenta_corriente.py', True),
     ('build_workbook.py', True),
+    # Base SQLite con todas las cuentas (SBS + otras plataformas) y el panel de patrimonio
+    # propio. No bloquean: si fallan, los dos Excel de SBS ya quedaron armados igual.
+    ('load_db.py', False),
+    ('panel_propio.py', False),
 ]
 
 # recalc.py recalcula las formulas via LibreOffice headless. Se usa la copia propia del
@@ -109,7 +113,8 @@ def main():
     if os.path.isdir(lo_bin) and lo_bin not in env.get('PATH', ''):
         env['PATH'] = lo_bin + os.pathsep + env.get('PATH', '')
 
-    for path in (OUTPUT_XLSX, FICHAS_XLSX):
+    workbooks = [OUTPUT_XLSX, FICHAS_XLSX] + ([PANEL_PROPIO_XLSX] if os.path.exists(PANEL_PROPIO_XLSX) else [])
+    for path in workbooks:
         print(f'--- recalculating formulas with LibreOffice: {os.path.basename(path)} ---')
         result = subprocess.run([sys.executable, recalc_script, os.path.abspath(path), '150'], env=env)
         if result.returncode != 0:
@@ -119,8 +124,7 @@ def main():
         print('done:', os.path.abspath(path))
 
     print('--- validando resultados ---')
-    result = subprocess.run([sys.executable, os.path.join(SCRIPTS_DIR, 'validate_workbook.py'),
-                              OUTPUT_XLSX, FICHAS_XLSX])
+    result = subprocess.run([sys.executable, os.path.join(SCRIPTS_DIR, 'validate_workbook.py'), *workbooks])
     if result.returncode != 0:
         warnings.append('validate_workbook.py encontró problemas - ver el detalle arriba en el log')
 

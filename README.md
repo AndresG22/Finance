@@ -32,6 +32,38 @@ quedaron resueltas.
 
 Los comitentes a excluir van en `excluded_comitentes.txt` (uno por línea, fuera de git).
 
+## Base de datos y cuentas propias (etapa 2)
+
+Después de armar los Excel de SBS, `run_all.py` corre dos pasos más (no bloqueantes):
+
+- `load_db.py` arma `_work/carteras.db` (SQLite) con todo junto: los reportes de SBS, la
+  cuenta corriente, los indicadores y las cuentas de otras plataformas. Se reconstruye
+  entera en cada corrida. Tablas: `cuentas`, `fotos`, `tenencias`, `flujos`, `indicadores`
+  y la vista `ultima_foto` (esquema en `db.py`).
+- `panel_propio.py` genera `SBS/Panel_Patrimonio_Propio.xlsx` con las cuentas propias en
+  USD: resumen por cuenta, el mismo activo sumado entre plataformas, tenencias con costo y
+  resultado cuando la plataforma los da, y evolución.
+
+**Cuentas fuera de SBS (Binance, Fiwind, ...).** Se cargan como CSV en
+`reportes/otras_cuentas/`, uno por plataforma y fecha (ej. `binance_2026-11-30.csv`), con una
+fila por activo:
+
+| Columna | Obligatoria | Ejemplo |
+|---|---|---|
+| `fecha_corte` | sí | `2026-11-30` |
+| `plataforma` | sí | `Binance` |
+| `cuenta` | sí | `Spot` |
+| `activo` | sí | `BTC` |
+| `cantidad` | sí | `0.0052` |
+| `valor_usd` | sí | `307.43` |
+| `tipo`, `moneda`, `precio_usd`, `costo_unitario_usd`, `costo_total_usd`, `costo_total_ars`, `pnl_usd`, `titular`, `propia` | no | |
+
+Cada CSV nuevo dispara la actualización automática igual que un PDF. Estos archivos tienen
+saldos personales: viven en OneDrive, nunca en el repo.
+
+**Tu cuenta de SBS en el panel.** Agregá tu número de comitente en `config.local.json`:
+`"comitentes_propios": ["..."]`. Sin eso, el panel muestra solo las otras plataformas.
+
 ## Tests
 
 ```bash
