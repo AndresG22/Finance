@@ -6,7 +6,7 @@ import datetime as dt
 from parse_carteras import parse_pdf, FOLDER
 
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(SCRIPTS_DIR, '_work')
+from config import WORK_DIR as OUT, EXCLUDED_COMITENTES_PATH as _EXCL_FILE
 os.makedirs(OUT, exist_ok=True)
 
 FNAME_NEW = re.compile(r'^Cartera_(?P<com>[\w-]+)_(?P<y>\d{4})(?P<m>\d{2})(?P<d>\d{2})\.pdf$')
@@ -18,7 +18,6 @@ FNAME_OLD_B = re.compile(r'^(?P<com>[\w-]+)\s+(?P<d>\d{1,2})-(?P<m>\d{1,2}) Cart
 # Comitentes que llegaron por error. Son numeros de cuenta de terceros, asi que la lista
 # vive en excluded_comitentes.txt (uno por linea, fuera de git). 'CONSOLIDADO' es el
 # reporte multi-cuenta, que siempre se excluye.
-_EXCL_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'excluded_comitentes.txt')
 EXCLUDED_COMITENTES = {'CONSOLIDADO'} | (
     {l.strip() for l in open(_EXCL_FILE, encoding='utf-8') if l.strip() and not l.startswith('#')}
     if os.path.exists(_EXCL_FILE) else set())

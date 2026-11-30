@@ -3,7 +3,7 @@ import os
 import pandas as pd
 
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
-WORK = os.path.join(SCRIPTS_DIR, '_work')
+from config import WORK_DIR as WORK
 
 with open(os.path.join(WORK, 'all_carteras.json'), encoding='utf-8') as f:
     data = json.load(f)

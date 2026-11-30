@@ -1,0 +1,5 @@
+# Rangos compatibles con Python 3.10 (el de la Mac) a 3.13.
+PyMuPDF>=1.23,<2.0
+openpyxl>=3.1,<4
+pandas>=2.0,<3
+requests>=2.31,<3

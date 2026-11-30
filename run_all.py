@@ -23,10 +23,9 @@ import sys
 from notify import notify
 
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
-OUTPUT_XLSX = os.path.join(SCRIPTS_DIR, '..', '..', 'Consolidado_Carteras_SBS.xlsx')
-FICHAS_XLSX = os.path.join(SCRIPTS_DIR, '..', '..', 'Fichas_Clientes.xlsx')
+from config import WORK_DIR, CONSOLIDADO_XLSX as OUTPUT_XLSX, FICHAS_XLSX, PANEL_PROPIO_XLSX
 
-STATUS_PATH = os.path.join(SCRIPTS_DIR, '_work', 'last_run_status.json')
+STATUS_PATH = os.path.join(WORK_DIR, 'last_run_status.json')
 EXIT_WITH_WARNINGS = 3  # el pipeline completo, pero hay algo que revisar (auto_update.py lo distingue de "OK")
 
 
@@ -41,7 +40,12 @@ STEPS = [
     ('build_dataframes.py', True),
     ('fetch_indicadores.py', False),
     ('batch_cuenta_corriente.py', True),
+    # Base SQLite con todas las cuentas (SBS + otras plataformas) y metricas de rendimiento.
+    # No bloquean: si fallan, los Excel se arman igual (sin la hoja Rendimiento).
+    ('load_db.py', False),
+    ('rendimiento.py', False),
     ('build_workbook.py', True),
+    ('panel_propio.py', False),
 ]
 
 # recalc.py recalcula las formulas via LibreOffice headless. Se usa la copia propia del
@@ -78,7 +82,7 @@ def main():
     # Reportes que parecen de cartera pero no se pudieron leer (batch_extract los deja
     # anotados): no cortan la corrida, pero hay que avisar - es un cliente-semana faltante.
     try:
-        with open(os.path.join(SCRIPTS_DIR, '_work', 'extract_warnings.json'), encoding='utf-8') as f:
+        with open(os.path.join(WORK_DIR, 'extract_warnings.json'), encoding='utf-8') as f:
             extract_errors = json.load(f).get('errors', [])
         if extract_errors:
             nombres = ', '.join(e['file'] for e in extract_errors[:3]) + ('...' if len(extract_errors) > 3 else '')
@@ -89,7 +93,7 @@ def main():
     # Si alguna serie de indicadores se tomo de una fuente de respaldo, no es un error pero
     # cambia de donde sale el dato (y el usuario pidio fuentes verificables): se informa.
     try:
-        with open(os.path.join(SCRIPTS_DIR, '_work', 'fuentes_indicadores.json'), encoding='utf-8') as f:
+        with open(os.path.join(WORK_DIR, 'fuentes_indicadores.json'), encoding='utf-8') as f:
             for clave, meta in json.load(f).get('fuentes', {}).items():
                 if 'RESPALDO ACTIVO' in meta.get('tipo', ''):
                     notes.append(f"{meta['descripcion']}: fuente de respaldo ({meta['fuente'].split(',')[0]})")
@@ -110,7 +114,8 @@ def main():
     if os.path.isdir(lo_bin) and lo_bin not in env.get('PATH', ''):
         env['PATH'] = lo_bin + os.pathsep + env.get('PATH', '')
 
-    for path in (OUTPUT_XLSX, FICHAS_XLSX):
+    workbooks = [OUTPUT_XLSX, FICHAS_XLSX] + ([PANEL_PROPIO_XLSX] if os.path.exists(PANEL_PROPIO_XLSX) else [])
+    for path in workbooks:
         print(f'--- recalculating formulas with LibreOffice: {os.path.basename(path)} ---')
         result = subprocess.run([sys.executable, recalc_script, os.path.abspath(path), '150'], env=env)
         if result.returncode != 0:
@@ -120,8 +125,7 @@ def main():
         print('done:', os.path.abspath(path))
 
     print('--- validando resultados ---')
-    result = subprocess.run([sys.executable, os.path.join(SCRIPTS_DIR, 'validate_workbook.py'),
-                              OUTPUT_XLSX, FICHAS_XLSX])
+    result = subprocess.run([sys.executable, os.path.join(SCRIPTS_DIR, 'validate_workbook.py'), *workbooks])
     if result.returncode != 0:
         warnings.append('validate_workbook.py encontró problemas - ver el detalle arriba en el log')
 
