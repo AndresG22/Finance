@@ -12,6 +12,7 @@ pueda entender y tocar cada paso sin arqueología.
 | Archivo | Para quién | Contenido |
 |---|---|---|
 | `SBS/Consolidado_Carteras_SBS.xlsx` | Vos (uso interno) | Resumen, Informe Mensual, Evolución USD, Composición Cartera, Comparativa vs. indicadores, Aportes y Retiros, más las hojas de datos crudos (Detalle Histórico / Tipo Activo / Instrumentos, Indicadores, Fuentes). |
+| `SBS/Propuestas_Carteras.xlsx` | Vos (uso interno) | Perfil inferido, alertas por cartera y rendimiento de todas las cuentas (etapa 4). |
 | `SBS/Fichas_Clientes.xlsx` | Para mandar a clientes / usar en reuniones | Una hoja "Ficha - NOMBRE" por cliente. Las hojas de datos que usan las fórmulas están en el mismo archivo pero **ocultas** (no las ves al abrir el archivo, pero siguen ahí para que las fórmulas calculen). |
 
 **Antes de mandarle la Ficha a un cliente puntual**: no mandes `Fichas_Clientes.xlsx`
@@ -79,6 +80,24 @@ Comparativa). Por cliente, en USD y desde su primer reporte:
 Estos números se calculan en Python (no son fórmulas): el TWR encadena tramos y el XIRR
 necesita una búsqueda numérica. Con menos de un año de datos, los valores anualizados
 quedan en blanco. Si el paso falla, el Consolidado se arma igual, sin esa hoja.
+
+## Propuestas por cartera (etapa 4)
+
+`propuestas.py` corre al final y arma `SBS/Propuestas_Carteras.xlsx` (uso interno), con
+todas las cuentas de la base: clientes de SBS y cuentas propias.
+
+- **Perfil inferido**: no hay perfiles cargados, así que sale de la composición actual
+  (renta variable + cripto: menos de 15% conservador, hasta 40% moderado, más agresivo).
+- **Alertas** con prioridad alta, media o baja: liquidez alta, concentración, poca
+  cobertura en dólares, rendimiento real negativo (TWR pasado a pesos contra IPC),
+  rendimiento por debajo de Merval USD y S&P 500, caída fuerte para el perfil,
+  bonos que vencen en los próximos 60 días, cuentas sin reportes recientes y cuentas casi vacías.
+- Si las métricas de rendimiento de una cuenta son extremas (casi siempre porque falta su
+  cuenta corriente), se marcan "a revisar" y no se usan para las demás alertas.
+
+Hojas: Resumen, Propuestas, Rendimiento (incluye el rendimiento en pesos y real),
+Composición y Notas. Los umbrales están al principio de `propuestas.py`. Son alertas
+para revisar con cada cliente, no órdenes de compra o venta.
 
 ## Tests
 
