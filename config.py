@@ -47,6 +47,8 @@ CONSOLIDADO_XLSX = os.path.join(OUTPUT_DIR, 'Consolidado_Carteras_SBS.xlsx')
 FICHAS_XLSX = os.path.join(OUTPUT_DIR, 'Fichas_Clientes.xlsx')
 PANEL_PROPIO_XLSX = os.path.join(OUTPUT_DIR, 'Panel_Patrimonio_Propio.xlsx')
 PROPUESTAS_XLSX = os.path.join(OUTPUT_DIR, 'Propuestas_Carteras.xlsx')
+# Un informe por cliente para revisar y mandar (etapa 5), en una carpeta por fecha de corte.
+ENTREGAS_DIR = _get('entregas_dir', os.path.join(OUTPUT_DIR, 'Entregas'))
 
 # Base SQLite con todo lo que junta el pipeline (se reconstruye en cada corrida).
 DB_PATH = _get('db_path', os.path.join(WORK_DIR, 'carteras.db'))
@@ -63,5 +65,5 @@ COMITENTES_PROPIOS = set(str(c) for c in (_LOCAL.get('comitentes_propios') or []
 if __name__ == '__main__':
     for name in ('SCRIPTS_DIR', 'REPORTES_DIR', 'OUTPUT_DIR', 'WORK_DIR', 'LOG_DIR',
                  'EXCLUDED_COMITENTES_PATH', 'CONSOLIDADO_XLSX', 'FICHAS_XLSX',
-                 'PANEL_PROPIO_XLSX', 'PROPUESTAS_XLSX', 'DB_PATH', 'OTRAS_CUENTAS_DIR', 'COMITENTES_PROPIOS'):
+                 'PANEL_PROPIO_XLSX', 'PROPUESTAS_XLSX', 'ENTREGAS_DIR', 'DB_PATH', 'OTRAS_CUENTAS_DIR', 'COMITENTES_PROPIOS'):
         print(f'{name:26} {globals()[name]}')

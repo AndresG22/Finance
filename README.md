@@ -12,12 +12,12 @@ pueda entender y tocar cada paso sin arqueología.
 | Archivo | Para quién | Contenido |
 |---|---|---|
 | `SBS/Consolidado_Carteras_SBS.xlsx` | Vos (uso interno) | Resumen, Informe Mensual, Evolución USD, Composición Cartera, Comparativa vs. indicadores, Aportes y Retiros, más las hojas de datos crudos (Detalle Histórico / Tipo Activo / Instrumentos, Indicadores, Fuentes). |
+| `SBS/Entregas/<fecha>/` | Para mandar a clientes | Un informe por cliente (solo su ficha, en valores) y `_Control_entregas.xlsx` (etapa 5). |
 | `SBS/Propuestas_Carteras.xlsx` | Vos (uso interno) | Perfil inferido, alertas por cartera y rendimiento de todas las cuentas (etapa 4). |
 | `SBS/Fichas_Clientes.xlsx` | Para mandar a clientes / usar en reuniones | Una hoja "Ficha - NOMBRE" por cliente. Las hojas de datos que usan las fórmulas están en el mismo archivo pero **ocultas** (no las ves al abrir el archivo, pero siguen ahí para que las fórmulas calculen). |
 
-**Antes de mandarle la Ficha a un cliente puntual**: no mandes `Fichas_Clientes.xlsx`
-completo — vería los nombres de los demás clientes en las solapas. Sacá su hoja sola
-(clic derecho en la solapa → *Mover o copiar* → tildar *Crear una copia* → *Libro nuevo*).
+**Para mandarle la Ficha a un cliente** usá su archivo de `SBS/Entregas/` (etapa 5), no
+`Fichas_Clientes.xlsx` completo: ahí vería los nombres de los demás clientes en las solapas.
 
 Ambos archivos son 100% fórmulas (nada hardcodeado): si mañana aparece un reporte nuevo,
 alcanza con volver a correr el pipeline y todo se recalcula solo.
@@ -98,6 +98,38 @@ todas las cuentas de la base: clientes de SBS y cuentas propias.
 Hojas: Resumen, Propuestas, Rendimiento (incluye el rendimiento en pesos y real),
 Composición y Notas. Los umbrales están al principio de `propuestas.py`. Son alertas
 para revisar con cada cliente, no órdenes de compra o venta.
+
+## Informes por cliente (etapa 5)
+
+Al final de cada corrida, después de recalcular, `entregas.py` arma
+`SBS/Entregas/<fecha del último reporte>/` con:
+
+- **Un archivo por cliente** (`Informe de cartera - NOMBRE - fecha.xlsx`) con una sola hoja.
+  Tiene el mismo formato y los mismos gráficos que su ficha, pero solo con valores: no
+  arrastra las hojas ocultas con datos de los demás clientes. Antes de guardar, el script
+  revisa que no aparezca el nombre de otro cliente; si aparece, no genera ninguno.
+- **`_Control_entregas.xlsx`**: la lista de archivos con el estado de la cuenta corriente
+  de cada cliente (falta, desactualizada o al día). Sirve para saber a quién pedirle el
+  resumen de QuickTrade.
+
+Las cuentas propias no se exportan. **No se envía nada**: revisá cada archivo y mandalo vos.
+
+Las fichas ahora también traen un bloque **Rendimiento y riesgo**, con TWR, XIRR,
+volatilidad, caída máxima y los indicadores del período. No aparece cuando las métricas
+dan valores extremos, que casi siempre se deben a que falta la cuenta corriente.
+
+## Rendimiento por activo
+
+`rendimiento_activos.py` corre después de `rendimiento.py` y deja `_work/rendimiento_activos.csv`.
+Con eso se arma la hoja **Rendimiento por activo**: en el Consolidado para cada cliente y en
+el panel propio para tus cuentas. Muestra cuál subió y cuál no.
+
+- **Var. precio** en USD y en pesos: el precio por unidad (valor / cantidad), encadenado entre
+  reportes seguidos en que el activo estaba en la cartera. Así, comprar o vender no cuenta como suba.
+- **Último mes**: solo los últimos 30 días. **Resultado USD**: lo que ganó o perdió por precio.
+- Los splits y los cambios de ratio (por ejemplo de CEDEARs) se detectan y no aparecen como saltos.
+- Binance y Fiwind tienen una sola foto, así que su rendimiento es contra el costo, cuando la plataforma lo informa.
+- Los cupones y amortizaciones bajan el precio de los bonos: la renta cobrada no se suma acá.
 
 ## Tests
 

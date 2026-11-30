@@ -44,6 +44,7 @@ STEPS = [
     # No bloquean: si fallan, los Excel se arman igual (sin la hoja Rendimiento).
     ('load_db.py', False),
     ('rendimiento.py', False),
+    ('rendimiento_activos.py', False),
     ('build_workbook.py', True),
     ('panel_propio.py', False),
     # Etapa 4: perfil inferido y alertas por cartera (valores, no formulas: no se recalcula).
@@ -130,6 +131,12 @@ def main():
     result = subprocess.run([sys.executable, os.path.join(SCRIPTS_DIR, 'validate_workbook.py'), *workbooks])
     if result.returncode != 0:
         warnings.append('validate_workbook.py encontró problemas - ver el detalle arriba en el log')
+
+    # Etapa 5: un informe por cliente. Necesita las fichas ya recalculadas (lee los valores).
+    print('--- informes por cliente (Entregas/) ---')
+    result = subprocess.run([sys.executable, os.path.join(SCRIPTS_DIR, 'entregas.py')])
+    if result.returncode != 0:
+        warnings.append('entregas.py no pudo armar los informes por cliente - ver el log')
 
     write_status(warnings, notes)
     if warnings:
