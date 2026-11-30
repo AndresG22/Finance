@@ -1089,6 +1089,15 @@ if HAY_RENDIMIENTO:
     ]):
         wsR.cell(row=notas_r + k, column=1, value=line).font = SUBTITLE_FONT
 
+# 14) Rendimiento por activo (rendimiento_activos.py): cual subio y cual no, por cliente.
+import rendimiento_activos
+activos_sbs = [r for r in rendimiento_activos.leer(os.path.join(WORK, 'rendimiento_activos.csv'))
+               if r['plataforma'] == 'SBS']
+HAY_REND_ACTIVOS = bool(activos_sbs)
+if HAY_REND_ACTIVOS:
+    rendimiento_activos.escribir_hoja(wb, 'Rendimiento por activo', activos_sbs,
+                                      'Rendimiento por activo de cada cliente (USD y pesos)')
+
 for name in ('Resumen', 'Informe Mensual', 'Evolucion USD', 'Composicion Cartera', 'Comparativa', 'Aportes y Retiros'):
     wb[name].sheet_properties.tabColor = '1F4E78'
 for name in factsheet_sheet_names:
@@ -1103,6 +1112,10 @@ dashboard_sheets = ['Resumen', 'Informe Mensual', 'Evolucion USD', 'Composicion 
 if HAY_RENDIMIENTO:
     dashboard_sheets.insert(dashboard_sheets.index('Comparativa') + 1, 'Rendimiento')
     wb['Rendimiento'].sheet_properties.tabColor = '1F4E78'
+if HAY_REND_ACTIVOS:
+    dashboard_sheets.insert(dashboard_sheets.index('Comparativa') + (2 if HAY_RENDIMIENTO else 1),
+                            'Rendimiento por activo')
+    wb['Rendimiento por activo'].sheet_properties.tabColor = '1F4E78'
 
 # El workbook completo (con TODAS las hojas presentes) se guarda dos veces con distinta
 # visibilidad, en vez de mantener dos workbooks separados con formulas cruzadas entre

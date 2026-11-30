@@ -118,6 +118,19 @@ Las fichas ahora también traen un bloque **Rendimiento y riesgo**, con TWR, XIR
 volatilidad, caída máxima y los indicadores del período. No aparece cuando las métricas
 dan valores extremos, que casi siempre se deben a que falta la cuenta corriente.
 
+## Rendimiento por activo
+
+`rendimiento_activos.py` corre después de `rendimiento.py` y deja `_work/rendimiento_activos.csv`.
+Con eso se arma la hoja **Rendimiento por activo**: en el Consolidado para cada cliente y en
+el panel propio para tus cuentas. Muestra cuál subió y cuál no.
+
+- **Var. precio** en USD y en pesos: el precio por unidad (valor / cantidad), encadenado entre
+  reportes seguidos en que el activo estaba en la cartera. Así, comprar o vender no cuenta como suba.
+- **Último mes**: solo los últimos 30 días. **Resultado USD**: lo que ganó o perdió por precio.
+- Los splits y los cambios de ratio (por ejemplo de CEDEARs) se detectan y no aparecen como saltos.
+- Binance y Fiwind tienen una sola foto, así que su rendimiento es contra el costo, cuando la plataforma lo informa.
+- Los cupones y amortizaciones bajan el precio de los bonos: la renta cobrada no se suma acá.
+
 ## Tests
 
 ```bash

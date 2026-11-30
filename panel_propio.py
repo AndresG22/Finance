@@ -7,6 +7,7 @@ Hojas:
   Por activo  el mismo activo sumado entre plataformas (ej. BTC en Binance y en Fiwind)
   Tenencias   detalle de cada posicion de la ultima foto, con costo y resultado si los hay
   Evolucion   total en USD de cada cuenta propia en cada fecha con datos
+  Rendimiento por activo  cual subio y cual no (rendimiento_activos.py)
 
 Como el resto del pipeline, los totales y porcentajes son formulas de Excel.
 """
@@ -18,6 +19,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 import db
+import rendimiento_activos
 from config import DB_PATH, PANEL_PROPIO_XLSX, COMITENTES_PROPIOS
 
 FONT = 'Arial'
@@ -64,7 +66,8 @@ def as_date(s):
     return dt.date.fromisoformat(s[:10]) if s else None
 
 
-def build(db_path=DB_PATH, out_path=PANEL_PROPIO_XLSX):
+def build(db_path=DB_PATH, out_path=PANEL_PROPIO_XLSX, rend_activos_path=None):
+    rend_activos_path = rend_activos_path or rendimiento_activos.OUT_CSV
     conn = db.connect(db_path)
     cuentas = conn.execute(
         'SELECT * FROM ultima_foto WHERE propia = 1 ORDER BY plataforma, cuenta').fetchall()
@@ -164,6 +167,12 @@ def build(db_path=DB_PATH, out_path=PANEL_PROPIO_XLSX):
         put(we, r, 2, e['plataforma'])
         put(we, r, 3, e['cuenta'])
         put(we, r, 4, e['total_usd'], USD)
+
+    # --- Rendimiento por activo (de rendimiento_activos.py, si corrio) ---
+    propias = [r for r in rendimiento_activos.leer(rend_activos_path) if r['propia']]
+    if propias:
+        rendimiento_activos.escribir_hoja(wb, 'Rendimiento por activo', propias,
+                                          'Rendimiento por activo de las cuentas propias', index=2)
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     wb.save(out_path)

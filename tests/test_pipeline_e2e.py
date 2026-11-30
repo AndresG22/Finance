@@ -63,7 +63,7 @@ def corrida(tmp_path_factory):
     subprocess.run([sys.executable, '-c', 'import sys; sys.argv=["x"]; import fetch_indicadores as f; f.write_fuentes()'],
                    cwd=ROOT, env=env, check=True, capture_output=True)
     pasos = ['batch_extract.py', 'build_dataframes.py', 'batch_cuenta_corriente.py', 'load_db.py',
-             'rendimiento.py', 'build_workbook.py', 'panel_propio.py']
+             'rendimiento.py', 'rendimiento_activos.py', 'build_workbook.py', 'panel_propio.py']
     for paso in pasos:
         r = subprocess.run([sys.executable, paso], cwd=ROOT, env=env, capture_output=True, text=True)
         assert r.returncode == 0, f'{paso} fallo:\n{r.stdout[-2000:]}\n{r.stderr[-2000:]}'
@@ -95,6 +95,18 @@ def test_consolidado_tiene_hoja_rendimiento(corrida):
     clientes = [r[0] for r in wb['Rendimiento'].iter_rows(min_row=5, max_col=1, values_only=True) if r[0]
                 and not str(r[0]).startswith('-')]
     assert sorted(clientes) == ['CLIENTE UNO', 'YO MISMO']
+
+
+def test_rendimiento_por_activo(corrida):
+    wb = load_workbook(corrida['sbs'] / 'Consolidado_Carteras_SBS.xlsx')
+    assert wb.sheetnames.index('Rendimiento por activo') == wb.sheetnames.index('Rendimiento') + 1
+    ws = wb['Rendimiento por activo']
+    filas = [r for r in ws.iter_rows(min_row=5, values_only=True) if r[0] and not str(r[0]).startswith('-')]
+    assert {r[0] for r in filas} == {'CLIENTE UNO (111)', 'YO MISMO (222)'}
+    assert all(isinstance(r[7], (int, float)) for r in filas)  # variaciones calculadas (0 en los datos sinteticos)
+    panel = load_workbook(corrida['sbs'] / 'Panel_Patrimonio_Propio.xlsx')['Rendimiento por activo']
+    cuentas = {r[0] for r in panel.iter_rows(min_row=5, values_only=True) if r[0] and not str(r[0]).startswith('-')}
+    assert 'CLIENTE UNO (111)' not in cuentas and 'YO MISMO (222)' in cuentas
 
 
 def test_panel_incluye_sbs_propia_y_otras(corrida):

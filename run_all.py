@@ -44,6 +44,7 @@ STEPS = [
     # No bloquean: si fallan, los Excel se arman igual (sin la hoja Rendimiento).
     ('load_db.py', False),
     ('rendimiento.py', False),
+    ('rendimiento_activos.py', False),
     ('build_workbook.py', True),
     ('panel_propio.py', False),
     # Etapa 4: perfil inferido y alertas por cartera (valores, no formulas: no se recalcula).
