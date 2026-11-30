@@ -46,6 +46,8 @@ STEPS = [
     ('rendimiento.py', False),
     ('build_workbook.py', True),
     ('panel_propio.py', False),
+    # Etapa 4: perfil inferido y alertas por cartera (valores, no formulas: no se recalcula).
+    ('propuestas.py', False),
 ]
 
 # recalc.py recalcula las formulas via LibreOffice headless. Se usa la copia propia del
