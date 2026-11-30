@@ -10,3 +10,4 @@ excluded_comitentes.txt
 
 # Configuracion local de esta maquina (rutas). Ver config.example.json.
 config.local.json
+.pytest_cache/

@@ -32,6 +32,18 @@ quedaron resueltas.
 
 Los comitentes a excluir van en `excluded_comitentes.txt` (uno por línea, fuera de git).
 
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+python3 -m pytest -q
+```
+
+Los tests usan solo documentos **sintéticos** generados en `tests/sample_docs.py` (PDF de
+cartera con el mismo layout que SBS, en formato AR y US, rotado y sin rotar, y un export de
+cuenta corriente). Nunca agregar un PDF o xlsx real de un cliente al repo. GitHub Actions
+corre la suite en cada PR con Python 3.10 y 3.13.
+
 ## Cómo actualizar
 
 ```bash

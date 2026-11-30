@@ -18,7 +18,7 @@ import json
 import os
 
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
-LOCAL_CONFIG_PATH = os.path.join(SCRIPTS_DIR, 'config.local.json')
+LOCAL_CONFIG_PATH = os.environ.get('SBS_CONFIG_FILE') or os.path.join(SCRIPTS_DIR, 'config.local.json')
 
 
 def _load_local():
