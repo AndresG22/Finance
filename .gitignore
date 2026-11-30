@@ -7,3 +7,6 @@ __pycache__/
 
 # Numeros de cuenta de terceros: nunca al repo.
 excluded_comitentes.txt
+
+# Configuracion local de esta maquina (rutas). Ver config.example.json.
+config.local.json

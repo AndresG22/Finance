@@ -1,0 +1,5 @@
+{
+  "_comentario": "Copiar como config.local.json y completar solo lo que difiera de los valores por defecto (ver config.py).",
+  "reportes_dir": "~/Library/CloudStorage/OneDrive-Personal/SBS/reportes",
+  "output_dir": "~/Library/CloudStorage/OneDrive-Personal/SBS"
+}

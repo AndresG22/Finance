@@ -23,10 +23,9 @@ import sys
 from notify import notify
 
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
-OUTPUT_XLSX = os.path.join(SCRIPTS_DIR, '..', '..', 'Consolidado_Carteras_SBS.xlsx')
-FICHAS_XLSX = os.path.join(SCRIPTS_DIR, '..', '..', 'Fichas_Clientes.xlsx')
+from config import WORK_DIR, CONSOLIDADO_XLSX as OUTPUT_XLSX, FICHAS_XLSX
 
-STATUS_PATH = os.path.join(SCRIPTS_DIR, '_work', 'last_run_status.json')
+STATUS_PATH = os.path.join(WORK_DIR, 'last_run_status.json')
 EXIT_WITH_WARNINGS = 3  # el pipeline completo, pero hay algo que revisar (auto_update.py lo distingue de "OK")
 
 
@@ -78,7 +77,7 @@ def main():
     # Reportes que parecen de cartera pero no se pudieron leer (batch_extract los deja
     # anotados): no cortan la corrida, pero hay que avisar - es un cliente-semana faltante.
     try:
-        with open(os.path.join(SCRIPTS_DIR, '_work', 'extract_warnings.json'), encoding='utf-8') as f:
+        with open(os.path.join(WORK_DIR, 'extract_warnings.json'), encoding='utf-8') as f:
             extract_errors = json.load(f).get('errors', [])
         if extract_errors:
             nombres = ', '.join(e['file'] for e in extract_errors[:3]) + ('...' if len(extract_errors) > 3 else '')
@@ -89,7 +88,7 @@ def main():
     # Si alguna serie de indicadores se tomo de una fuente de respaldo, no es un error pero
     # cambia de donde sale el dato (y el usuario pidio fuentes verificables): se informa.
     try:
-        with open(os.path.join(SCRIPTS_DIR, '_work', 'fuentes_indicadores.json'), encoding='utf-8') as f:
+        with open(os.path.join(WORK_DIR, 'fuentes_indicadores.json'), encoding='utf-8') as f:
             for clave, meta in json.load(f).get('fuentes', {}).items():
                 if 'RESPALDO ACTIVO' in meta.get('tipo', ''):
                     notes.append(f"{meta['descripcion']}: fuente de respaldo ({meta['fuente'].split(',')[0]})")

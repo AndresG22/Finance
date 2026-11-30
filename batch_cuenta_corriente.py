@@ -6,8 +6,7 @@ import os
 from parse_cuenta_corriente import parse_cuenta_corriente
 
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
-FOLDER = "/Users/Usuario/Library/CloudStorage/OneDrive-Personal/SBS/reportes"
-WORK = os.path.join(SCRIPTS_DIR, '_work')
+from config import REPORTES_DIR as FOLDER, WORK_DIR as WORK
 os.makedirs(WORK, exist_ok=True)
 
 

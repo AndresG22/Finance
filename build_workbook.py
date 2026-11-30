@@ -32,9 +32,7 @@ ASESOR_NOMBRE = 'Andrés Gianfelici'
 ASESOR_EMAIL = 'andresgianfelici@gmail.com'
 
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
-WORK = os.path.join(SCRIPTS_DIR, '_work')
-OUTPUT_XLSX = os.path.join(SCRIPTS_DIR, '..', '..', 'Consolidado_Carteras_SBS.xlsx')
-FICHAS_XLSX = os.path.join(SCRIPTS_DIR, '..', '..', 'Fichas_Clientes.xlsx')
+from config import WORK_DIR as WORK, CONSOLIDADO_XLSX as OUTPUT_XLSX, FICHAS_XLSX
 
 df_totals = pd.read_csv(os.path.join(WORK, 'df_totals.csv'), parse_dates=['fecha'])
 df_tipo = pd.read_csv(os.path.join(WORK, 'df_tipo.csv'), parse_dates=['fecha'])

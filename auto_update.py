@@ -44,10 +44,8 @@ from notify import notify
 from run_all import EXIT_WITH_WARNINGS, STATUS_PATH
 
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
-REPORTES = os.path.dirname(SCRIPTS_DIR)
-WORK = os.path.join(SCRIPTS_DIR, '_work')
+from config import REPORTES_DIR as REPORTES, WORK_DIR as WORK, LOG_DIR
 STATE_PATH = os.path.join(WORK, 'auto_update_state.json')
-LOG_DIR = os.path.expanduser('~/Library/Logs/sbs-carteras')
 LOG_PATH = os.path.join(LOG_DIR, 'auto_update.log')
 LOCK_PATH = os.path.join(LOG_DIR, 'auto_update.lock')
 

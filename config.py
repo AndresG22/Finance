@@ -1,0 +1,53 @@
+"""
+Rutas del pipeline, en un solo lugar.
+
+Orden de prioridad para cada valor:
+  1. Variable de entorno SBS_<CLAVE> (ej. SBS_REPORTES_DIR)
+  2. config.local.json junto a este archivo (fuera de git; ver config.example.json)
+  3. Valor por defecto, pensado para la estructura actual:
+       SBS/                      <- output_dir (los dos .xlsx finales)
+         reportes/               <- reportes_dir (PDF de SBS y resumen-*.xlsx)
+           _scripts/             <- este repo
+             _work/              <- work_dir (intermedios, fuera de git)
+     y los logs en ~/Library/Logs/sbs-carteras (launchd no puede escribir logs en OneDrive).
+
+Con los scripts en reportes/_scripts no hace falta configurar nada. Si el repo se clona en
+otro lado, alcanza con poner reportes_dir (y output_dir si no es la carpeta de arriba).
+"""
+import json
+import os
+
+SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+LOCAL_CONFIG_PATH = os.path.join(SCRIPTS_DIR, 'config.local.json')
+
+
+def _load_local():
+    if not os.path.exists(LOCAL_CONFIG_PATH):
+        return {}
+    with open(LOCAL_CONFIG_PATH, encoding='utf-8') as f:
+        return json.load(f)
+
+
+_LOCAL = _load_local()
+
+
+def _get(key, default):
+    value = os.environ.get('SBS_' + key.upper()) or _LOCAL.get(key) or default
+    return os.path.abspath(os.path.expanduser(value))
+
+
+REPORTES_DIR = _get('reportes_dir', os.path.dirname(SCRIPTS_DIR))
+OUTPUT_DIR = _get('output_dir', os.path.dirname(REPORTES_DIR))
+WORK_DIR = _get('work_dir', os.path.join(SCRIPTS_DIR, '_work'))
+LOG_DIR = _get('log_dir', '~/Library/Logs/sbs-carteras')
+EXCLUDED_COMITENTES_PATH = _get('excluded_comitentes_file',
+                                os.path.join(SCRIPTS_DIR, 'excluded_comitentes.txt'))
+
+CONSOLIDADO_XLSX = os.path.join(OUTPUT_DIR, 'Consolidado_Carteras_SBS.xlsx')
+FICHAS_XLSX = os.path.join(OUTPUT_DIR, 'Fichas_Clientes.xlsx')
+
+
+if __name__ == '__main__':
+    for name in ('SCRIPTS_DIR', 'REPORTES_DIR', 'OUTPUT_DIR', 'WORK_DIR', 'LOG_DIR',
+                 'EXCLUDED_COMITENTES_PATH', 'CONSOLIDADO_XLSX', 'FICHAS_XLSX'):
+        print(f'{name:26} {globals()[name]}')

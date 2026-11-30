@@ -6,7 +6,7 @@ import json
 import csv
 from collections import defaultdict
 
-FOLDER = "/Users/Usuario/Library/CloudStorage/OneDrive-Personal/SBS/reportes"
+from config import REPORTES_DIR as FOLDER
 
 NUM_RE = re.compile(r'^-?\d[\d.,]*%?$')
 

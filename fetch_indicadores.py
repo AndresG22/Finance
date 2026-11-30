@@ -42,7 +42,7 @@ import sys
 import requests
 
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
-WORK = os.path.join(SCRIPTS_DIR, '_work')
+from config import WORK_DIR as WORK
 os.makedirs(WORK, exist_ok=True)
 
 FECHA_DESDE = sys.argv[1] if len(sys.argv) > 1 else '2025-06-01'

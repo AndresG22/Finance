@@ -21,10 +21,21 @@ completo — vería los nombres de los demás clientes en las solapas. Sacá su 
 Ambos archivos son 100% fórmulas (nada hardcodeado): si mañana aparece un reporte nuevo,
 alcanza con volver a correr el pipeline y todo se recalcula solo.
 
+## Configuración (rutas)
+
+Todas las rutas salen de `config.py`. Con los scripts dentro de `SBS/reportes/_scripts` (la
+estructura de siempre) no hay que configurar nada. Si el repo vive en otro lado, copiá
+`config.example.json` como `config.local.json` (no se sube a git) y completá `reportes_dir`
+y, si hace falta, `output_dir`. También se puede pisar cualquier valor con una variable de
+entorno `SBS_<CLAVE>` (ej. `SBS_REPORTES_DIR`). `python3 config.py` muestra las rutas que
+quedaron resueltas.
+
+Los comitentes a excluir van en `excluded_comitentes.txt` (uno por línea, fuera de git).
+
 ## Cómo actualizar
 
 ```bash
-cd "/Users/Usuario/Library/CloudStorage/OneDrive-Personal/SBS/reportes/_scripts"
+cd <carpeta de los scripts>
 python3 run_all.py
 ```
 
@@ -204,14 +215,16 @@ Dos piezas, ninguna necesita contraseñas:
 1. **Guardado automático del PDF/Excel al llegar el mail.** Regla de Apple Mail (dada de
    alta a mano por el usuario en Mail → Ajustes → Reglas: *De contiene
    la casa de bolsa (remitente configurado en la regla de Mail) → Ejecutar AppleScript → GuardarCarteraSBS*) que corre
-   `GuardarCarteraSBS.applescript` (instalado también como `.scpt` compilado en
+   el AppleScript `GuardarCarteraSBS` (plantilla `GuardarCarteraSBS.applescript.template`,
+   compilada con `python3 install_launchagent.py --mail-rule` en
    `~/Library/Application Scripts/com.apple.mail/`). Guarda **todo** adjunto `.pdf` del
    mail en `reportes/` — incluidos los que no son reportes de cartera (p. ej. un
    "Certificado de Retención"); el pipeline los ignora (ver `batch_extract.py`).
 2. **Actualización automática de los Excel al aparecer archivos nuevos** (rediseñada
    2026-10-21; ver el historial de abajo de por qué). LaunchAgent
    `~/Library/LaunchAgents/com.andresgianfelici.sbs-carteras.plist` (label
-   `com.andresgianfelici.sbs-carteras`; la copia versionada vive en esta carpeta) que
+   `com.andresgianfelici.sbs-carteras`; se genera desde `launchagent.plist.template` con
+   `python3 install_launchagent.py`, que completa las rutas de `config.py` y lo recarga) que
    lanza `auto_update.py` por dos vías: `WatchPaths` sobre `reportes/` (apenas cambia su
    contenido) y `StartInterval` de 30 min + `RunAtLoad` como red de seguridad.
    `auto_update.py` calcula una huella (nombre+tamaño de todos los `*.pdf` y

@@ -1,6 +1,7 @@
+-- Plantilla: la completa y compila install_launchagent.py --mail-rule.
 using terms from application "Mail"
 	on perform mail action with messages theMessages for rule theRule
-		set targetFolder to "/Users/Usuario/Library/CloudStorage/OneDrive-Personal/SBS/reportes/"
+		set targetFolder to "__REPORTES_DIR__/"
 		tell application "Mail"
 			repeat with eachMessage in theMessages
 				try
