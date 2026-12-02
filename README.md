@@ -69,13 +69,17 @@ saldos personales: viven en OneDrive, nunca en el repo.
 
 `rendimiento.py` corre después de `load_db.py` y deja `_work/rendimiento.csv`, que
 `build_workbook.py` vuelca en la hoja **Rendimiento** del Consolidado (al lado de
-Comparativa). Por cliente, en USD y desde su primer reporte:
+Comparativa). Por cliente, desde su primer reporte, **en USD y en pesos**:
 
 - **Simple ajustado**: el mismo criterio de siempre (valor final menos aportes netos, sobre el inicial).
 - **TWR** (Dietz modificado encadenado): el rendimiento de la gestión, sin el efecto de cuándo entra o sale plata.
 - **XIRR**: la tasa anual del cliente, que sí depende de cuándo aportó.
 - **Volatilidad anual**, **caída máxima** y **rendimiento/riesgo**.
 - **Indicadores en el mismo período**: dólar BNA, IPC, Merval en USD oficial y S&P 500.
+- **En pesos** (columnas ARS): simple ajustado, TWR y XIRR medidos con el total en pesos de
+  cada reporte, el TWR en pesos descontada la inflación (**real vs IPC**), y como referencia
+  la suba del dólar MEP y el Merval en pesos. Los aportes en USD se pasan a pesos con el MEP
+  del reporte. La diferencia entre el TWR en USD y en pesos es, básicamente, lo que subió el MEP.
 
 Estos números se calculan en Python (no son fórmulas): el TWR encadena tramos y el XIRR
 necesita una búsqueda numérica. Con menos de un año de datos, los valores anualizados
@@ -89,7 +93,7 @@ todas las cuentas de la base: clientes de SBS y cuentas propias.
 - **Perfil inferido**: no hay perfiles cargados, así que sale de la composición actual
   (renta variable + cripto: menos de 15% conservador, hasta 40% moderado, más agresivo).
 - **Alertas** con prioridad alta, media o baja: liquidez alta, concentración, poca
-  cobertura en dólares, rendimiento real negativo (TWR pasado a pesos contra IPC),
+  cobertura en dólares, rendimiento real negativo (TWR en pesos contra IPC),
   rendimiento por debajo de Merval USD y S&P 500, caída fuerte para el perfil,
   bonos que vencen en los próximos 60 días, cuentas sin reportes recientes y cuentas casi vacías.
 - Si las métricas de rendimiento de una cuenta son extremas (casi siempre porque falta su
@@ -114,8 +118,8 @@ Al final de cada corrida, después de recalcular, `entregas.py` arma
 
 Las cuentas propias no se exportan. **No se envía nada**: revisá cada archivo y mandalo vos.
 
-Las fichas ahora también traen un bloque **Rendimiento y riesgo**, con TWR, XIRR,
-volatilidad, caída máxima y los indicadores del período. No aparece cuando las métricas
+Las fichas ahora también traen un bloque **Rendimiento y riesgo**, con TWR y XIRR en USD
+y en pesos, el rendimiento real, volatilidad, caída máxima y los indicadores del período. No aparece cuando las métricas
 dan valores extremos, que casi siempre se deben a que falta la cuenta corriente.
 
 ## Rendimiento por activo
@@ -126,7 +130,9 @@ el panel propio para tus cuentas. Muestra cuál subió y cuál no.
 
 - **Var. precio** en USD y en pesos: el precio por unidad (valor / cantidad), encadenado entre
   reportes seguidos en que el activo estaba en la cartera. Así, comprar o vender no cuenta como suba.
-- **Último mes**: solo los últimos 30 días. **Resultado USD**: lo que ganó o perdió por precio.
+- **Último mes**: solo los últimos 30 días. **Resultado** (USD y pesos): lo que ganó o perdió por precio.
+- Los activos que ya no están quedan en gris con lo que rindieron mientras estuvieron, hasta el último
+  reporte en que aparecen. Lo que se movió entre ese reporte y la venta no se ve.
 - Los splits y los cambios de ratio (por ejemplo de CEDEARs) se detectan y no aparecen como saltos.
 - Binance y Fiwind tienen una sola foto, así que su rendimiento es contra el costo, cuando la plataforma lo informa.
 - Los cupones y amortizaciones bajan el precio de los bonos: la renta cobrada no se suma acá.

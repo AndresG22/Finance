@@ -6,8 +6,12 @@ en USD y en pesos, y se encadena entre reportes consecutivos en los que la cuent
 Asi las compras y ventas no se confunden con suba o baja de precio:
 
   var. precio  = producto de (precio_t / precio_t-1) - 1, solo tramos en que estuvo en cartera
-  resultado    = suma de cantidad_t-1 * (precio_t - precio_t-1), en USD
+  resultado    = suma de cantidad_t-1 * (precio_t - precio_t-1), en USD y en pesos
   ultimo mes   = lo mismo, solo con los tramos de los ultimos 30 dias de la cuenta
+
+Un activo que ya no esta en la cartera queda en su propia linea con lo que rindio mientras
+estuvo, hasta el ultimo reporte en que aparecio. Lo que se movio entre ese reporte y la venta
+no se ve, porque el reporte semanal no dice a que precio se vendio.
 
 Las cuentas con un solo reporte (Binance, Fiwind) no tienen historia: si la plataforma
 informa el costo, el rendimiento sale contra el costo (valor / costo - 1).
@@ -39,7 +43,8 @@ USD_MINIMO_PRECISO = 20
 
 COLUMNS = ['plataforma', 'cuenta', 'titular', 'propia', 'instrumento', 'tipo_activo', 'en_cartera',
            'desde', 'hasta', 'reportes', 'cantidad', 'valor_usd', 'precio_ini_usd', 'precio_fin_usd',
-           'var_precio_usd', 'var_precio_ars', 'var_ultimo_mes_usd', 'resultado_usd', 'base']
+           'var_precio_usd', 'var_precio_ars', 'var_ultimo_mes_usd', 'resultado_usd', 'base',
+           'valor_ars', 'var_ultimo_mes_ars', 'resultado_ars']
 
 
 def _precio(valor, cantidad):
@@ -100,9 +105,9 @@ def serie_activo(fechas_cuenta, puntos, imprecisos=None):
     ultimo_cuenta = fechas_cuenta[-1]
     corte_mes = ultimo_cuenta - dt.timedelta(days=DIAS_ULTIMO_MES)
     idx = {f: i for i, f in enumerate(fechas_cuenta)}
-    f_usd = f_ars = f_mes = 1.0
-    resultado = 0.0
-    tramos = tramos_ars = tramos_mes = 0
+    f_usd = f_ars = f_mes = f_mes_ars = 1.0
+    resultado = resultado_ars = 0.0
+    tramos = tramos_ars = tramos_mes = tramos_mes_ars = 0
     # salio de la cartera en el medio: ese hueco no cuenta
     pares = [(a, b) for a, b in zip(tenidas, tenidas[1:]) if idx[b] == idx[a] + 1]
     por_valor = tramos_por_valor([(puntos[a][0], puntos[b][0], _precio(puntos[a][1], puntos[a][0]),
@@ -121,9 +126,14 @@ def serie_activo(fechas_cuenta, puntos, imprecisos=None):
             tramos_mes += 1
         ra_p, rb_p = _precio(ra, qa), _precio(rb, qb)
         if ra_p and rb_p:
-            f_ars *= (rb / ra) if split else rb_p / ra_p
+            factor_ars = (rb / ra) if split else rb_p / ra_p
+            f_ars *= factor_ars
+            resultado_ars += (rb - ra) if split else qa * (rb_p - ra_p)
             tramos_ars += 1
-    q_fin, v_fin, _ = puntos[tenidas[-1]]
+            if b > corte_mes:
+                f_mes_ars *= factor_ars
+                tramos_mes_ars += 1
+    q_fin, v_fin, r_fin = puntos[tenidas[-1]]
     if imprecisos and any(f in imprecisos for f in tenidas):
         f_usd, resultado, tramos_mes_usd = 1.0, None, 0
     else:
@@ -133,12 +143,15 @@ def serie_activo(fechas_cuenta, puntos, imprecisos=None):
         'en_cartera': tenidas[-1] == ultimo_cuenta,
         'cantidad': q_fin if tenidas[-1] == ultimo_cuenta else 0,
         'valor_usd': v_fin if tenidas[-1] == ultimo_cuenta else 0,
+        'valor_ars': (r_fin or None) if tenidas[-1] == ultimo_cuenta else 0,
         'precio_ini_usd': _precio(puntos[tenidas[0]][1], puntos[tenidas[0]][0]),
         'precio_fin_usd': _precio(v_fin, q_fin),
         'var_precio_usd': f_usd - 1 if tramos and resultado is not None else None,
         'var_precio_ars': f_ars - 1 if tramos_ars else None,
         'var_ultimo_mes_usd': f_mes - 1 if tramos_mes_usd else None,
         'resultado_usd': resultado if tramos else None,
+        'var_ultimo_mes_ars': f_mes_ars - 1 if tramos_mes_ars else None,
+        'resultado_ars': resultado_ars if tramos_ars else None,
         'base': 'historia' if tramos else None,
     }
 
@@ -195,8 +208,10 @@ def leer(path=OUT_CSV):
     with open(path, encoding='utf-8') as f:
         for r in csv.DictReader(f):
             for k in ('cantidad', 'valor_usd', 'precio_ini_usd', 'precio_fin_usd', 'var_precio_usd',
-                      'var_precio_ars', 'var_ultimo_mes_usd', 'resultado_usd'):
-                r[k] = float(r[k]) if r[k] not in ('', None) else None
+                      'var_precio_ars', 'var_ultimo_mes_usd', 'resultado_usd',
+                      'valor_ars', 'var_ultimo_mes_ars', 'resultado_ars'):
+                v = r.get(k)  # un CSV de una version anterior no trae las columnas en pesos
+                r[k] = float(v) if v not in ('', None) else None
             for k in ('desde', 'hasta'):
                 r[k] = dt.date.fromisoformat(r[k])
             r['reportes'] = int(r['reportes'])
@@ -237,16 +252,18 @@ def escribir_hoja(wb, nombre, filas, titulo, index=None):
     gris = Font(name=font, size=10, color='8C8C8C')
     pct = '+0.0%;-0.0%;0.0%'
     usd = '#,##0 "USD";-#,##0 "USD";0 "USD"'
+    ars = '#,##0 "ARS";-#,##0 "ARS";0 "ARS"'
 
     ws = wb.create_sheet(nombre, index) if index is not None else wb.create_sheet(nombre)
     ws['A1'] = titulo
     ws['A1'].font = Font(name=font, bold=True, size=14, color='1F4E78')
-    ws['A2'] = ('Variacion del precio de cada activo mientras estuvo en la cartera (no cuenta compras ni ventas). '
-                'Verde subio, rojo bajo. Ver notas al pie.')
+    ws['A2'] = ('Variacion del precio de cada activo mientras estuvo en la cartera (no cuenta compras ni ventas), '
+                'en dolares y en pesos. Verde subio, rojo bajo. Ver notas al pie.')
     ws['A2'].font = Font(name=font, italic=True, size=9, color='666666')
     cols = [('Cuenta', 40), ('Activo', 48), ('Tipo', 18), ('En cartera', 9), ('Desde', 11), ('Hasta', 11),
-            ('Valor actual', 13), ('Var. precio USD', 11), ('Var. precio ARS', 11), ('Ultimo mes USD', 11),
-            ('Resultado USD', 13), ('Base', 9)]
+            ('Valor actual USD', 13), ('Valor actual ARS', 15), ('Var. precio USD', 11), ('Var. precio ARS', 11),
+            ('Ultimo mes USD', 11), ('Ultimo mes ARS', 11), ('Resultado USD', 13), ('Resultado ARS', 15),
+            ('Base', 9)]
     hdr = 4
     for i, (label, width) in enumerate(cols, start=1):
         c = ws.cell(row=hdr, column=i, value=label)
@@ -267,24 +284,28 @@ def escribir_hoja(wb, nombre, filas, titulo, index=None):
                   else f"{f['plataforma']} - {f['cuenta']}")
         vals = [(cuenta, None), (f['instrumento'], None), (f['tipo_activo'], None),
                 ('Si' if f['en_cartera'] else 'No', None), (f['desde'], 'dd/mm/yyyy'), (f['hasta'], 'dd/mm/yyyy'),
-                (f['valor_usd'] if f['en_cartera'] else None, usd), (f['var_precio_usd'], pct),
-                (f['var_precio_ars'], pct), (f['var_ultimo_mes_usd'], pct), (f['resultado_usd'], usd),
-                (f['base'], None)]
+                (f['valor_usd'] if f['en_cartera'] else None, usd),
+                (f['valor_ars'] if f['en_cartera'] else None, ars), (f['var_precio_usd'], pct),
+                (f['var_precio_ars'], pct), (f['var_ultimo_mes_usd'], pct), (f['var_ultimo_mes_ars'], pct),
+                (f['resultado_usd'], usd), (f['resultado_ars'], ars), (f['base'], None)]
         for i, (v, fmt) in enumerate(vals, start=1):
             c = ws.cell(row=r, column=i, value=v)
             c.font = normal if f['en_cartera'] else gris
             c.border = border
             if fmt:
                 c.number_format = fmt
-        for col in (8, 9, 10, 11):
+        for col in range(9, 15):
             v = ws.cell(row=r, column=col).value
             if isinstance(v, (int, float)) and abs(v) > 1e-9:
                 ws.cell(row=r, column=col).fill = sube if v > 0 else baja
-    ws.auto_filter.ref = f'A{hdr}:L{max(r, hdr)}'
+    ws.auto_filter.ref = f'A{hdr}:{get_column_letter(len(cols))}{max(r, hdr)}'
     notas = [
         '- Var. precio: precio por unidad (valor / cantidad) encadenado entre reportes seguidos en que estaba en la cartera.',
-        '- Resultado USD: lo que gano o perdio por precio la cantidad que habia en cada tramo. No incluye compras ni ventas.',
-        '- Ultimo mes: solo los tramos de los ultimos 30 dias de la cuenta. En gris: activos que ya no estan en la cartera.',
+        '- Resultado: lo que gano o perdio por precio la cantidad que habia en cada tramo, en USD y en pesos. No incluye compras ni ventas.',
+        '- USD vs. pesos: la diferencia entre las dos columnas es lo que se movio el dolar MEP en ese periodo.',
+        '- Ultimo mes: solo los tramos de los ultimos 30 dias de la cuenta.',
+        '- En gris: activos que ya no estan. Su linea muestra lo que rindieron mientras estuvieron, hasta el ultimo reporte'
+        ' en que aparecen ("Hasta"); lo que se movio entre ese reporte y la venta no se ve.',
         '- Base "costo": cuentas con una sola foto (Binance, Fiwind); el rendimiento es contra el costo que informa la plataforma.',
         '- Los cupones y amortizaciones bajan el precio de los bonos y aparecen como baja: la renta cobrada no se suma aca.',
     ]
