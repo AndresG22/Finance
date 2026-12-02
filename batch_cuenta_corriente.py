@@ -13,6 +13,10 @@ os.makedirs(WORK, exist_ok=True)
 def moneda_simple(moneda_cuenta):
     if not moneda_cuenta:
         return None
+    if moneda_cuenta.strip().upper() in ('ARS', '$', 'PESOS', 'PESO'):
+        return 'ARS'
+    if moneda_cuenta.strip().upper() in ('USD', 'U$S', 'US$', 'DOLARES', 'DÓLARES'):
+        return 'USD'
     if moneda_cuenta.startswith('Peso'):
         return 'ARS'
     if moneda_cuenta.startswith('D') or moneda_cuenta.startswith('Dólar') or moneda_cuenta.startswith('Dolar'):

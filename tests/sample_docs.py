@@ -44,7 +44,7 @@ def _row(page, y, fmt, left, vn=None, ars=None, usd=None, pct=None, precio=None,
 
 
 def cartera_pdf(path, fmt='ar', comitente='12345', nombre='PEREZ JUAN', fecha='15/03/2026',
-                mep=1234.56, ccl=1250.0, rotated=False, escala=1.0):
+                mep=1234.56, ccl=1250.0, rotated=False, escala=1.0, usd_link=False):
     """Reporte de cartera con: Peso (liquidez, negativo), un bono con precio/TIR, un CEDEAR
     en USD, subtotales por tipo y moneda, y Total general. `escala` multiplica los montos."""
     k = escala
@@ -87,8 +87,21 @@ def cartera_pdf(path, fmt='ar', comitente='12345', nombre='PEREZ JUAN', fecha='1
     _row(page, y, fmt, [(X_TIPO, 'Total'), (X_TIPO + 30, 'CEDEARS')], ars=k * 216000, usd=k * 175, pct=72.1)
     y += 14
     _row(page, y, fmt, [(X_MONEDA, 'Total'), (X_MONEDA + 30, 'USD')], ars=k * 216000, usd=k * 175, pct=72.1)
+    total_ars, total_usd = 299619.5, 242.73
+    if usd_link:
+        # seccion que SBS agrega desde el 27/11/2026: letras en pesos atadas al dolar
+        y += 14
+        _row(page, y, fmt, [(X_MONEDA, 'USD'), (X_MONEDA + 25, 'LINK'), (X_TIPO, 'LETRAS'), (X_INSTR, 'LETRA'),
+                            (X_INSTR + 30, 'D16E6')], precio=1.05, vn=k * 50000, ars=k * 52500, usd=k * 42.5, pct=14.9)
+        y += 14
+        _row(page, y, fmt, [(X_TIPO, 'Total'), (X_TIPO + 30, 'LETRAS')], ars=k * 52500, usd=k * 42.5, pct=14.9)
+        y += 14
+        _row(page, y, fmt, [(X_MONEDA, 'Total'), (X_MONEDA + 30, 'USD'), (X_MONEDA + 55, 'LINK')],
+             ars=k * 52500, usd=k * 42.5, pct=14.9)
+        total_ars, total_usd = total_ars + 52500, total_usd + 42.5
     y += 14
-    _row(page, y, fmt, [(X_MONEDA, 'Total'), (X_MONEDA + 30, 'general')], ars=k * 299619.5, usd=k * 242.73, pct=100)
+    _row(page, y, fmt, [(X_MONEDA, 'Total'), (X_MONEDA + 30, 'general')], ars=k * total_ars, usd=k * total_usd,
+         pct=100)
 
     if not rotated:
         src.save(path)
@@ -129,5 +142,28 @@ def cuenta_corriente_xlsx(path, comitente='12345'):
     ws.append([None, None, 'Saldo Anterior', None, None, None, '0,00'])
     ws.append(['02/01/2026', '02/01/2026', 'Bloqueo Monetario', None, None, '-50.000,00', '-50.000,00'])
     ws.append(['03/01/2026', '03/01/2026', 'Desbloqueo Monetario', None, None, '50.000,00', '0,00'])
+    wb.save(path)
+    return path
+
+
+def cuenta_corriente_xlsx_nuevo(path, comitente='12345'):
+    """Export nuevo de clientes.quicktrade.com.ar: fechas y numeros reales, columna de comitente."""
+    import datetime as dt
+    wb = Workbook()
+    ws = wb.active
+    ws.append(['Número de Comitente', 'Fecha de Concertación', 'Fecha de Liquidación', 'Detalle',
+               'Valor Nominal', 'Precio', 'Importe Neto', 'Saldo'])
+    ws.append([None, 'Disponible'])
+    ws.append([None, 'Peso - $'])
+    ws.append([int(comitente), None, None, 'Saldo Anterior', None, None, None, 1000.0])
+    ws.append([int(comitente), dt.datetime(2026, 1, 2), dt.datetime(2026, 1, 2), 'Recibo de Cobro 123',
+               None, None, 50000.0, 51000.0])
+    ws.append([int(comitente), dt.datetime(2026, 1, 5), dt.datetime(2026, 1, 7), 'Boleto 1 / COMPRA / AL30',
+               100, 850.0, -85000.0, -34000.0])
+    ws.append([int(comitente), dt.datetime(2026, 1, 15), dt.datetime(2026, 1, 15), 'Comprobante de Pago 9',
+               None, None, -10000.0, -44000.0])
+    ws.append([None, 'Dolar - U$S'])
+    ws.append([int(comitente), dt.datetime(2026, 1, 20), dt.datetime(2026, 1, 20), 'Recibo de Cobro 456',
+               None, None, 300.0, 300.0])
     wb.save(path)
     return path
