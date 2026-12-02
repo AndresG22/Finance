@@ -133,14 +133,16 @@ def leer_rendimiento(path=REND_CSV):
     for r in filas:
         for k in ('dias', 'fotos', 'valor_inicial_usd', 'valor_final_usd', 'aportes_netos_usd', 'resultado_usd',
                   'rend_simple', 'twr', 'twr_anual', 'xirr', 'volatilidad_anual', 'max_drawdown', 'rend_riesgo',
-                  'dolar_bna', 'ipc', 'merval_usd', 'sp500', 'flujos_sin_cotizacion'):
+                  'dolar_bna', 'ipc', 'merval_usd', 'sp500', 'flujos_sin_cotizacion', 'twr_ars', 'real_ipc'):
             if k in r:
                 r[k] = _num(r[k])
         twr, dolar, ipc = r.get('twr'), r.get('dolar_bna'), r.get('ipc')
-        # El TWR es en USD. Para compararlo con la inflacion se pasa a pesos con el dolar del periodo.
-        r['twr_ars'] = (1 + twr) * (1 + dolar) - 1 if twr is not None and dolar is not None else None
-        r['real_ipc'] = ((1 + r['twr_ars']) / (1 + ipc) - 1
-                         if r['twr_ars'] is not None and ipc is not None else None)
+        if 'twr_ars' not in r:
+            # CSV de una version anterior, sin la medicion en pesos: el TWR en USD pasado a pesos
+            # con el dolar BNA del periodo (aproximado: la cartera se valua a MEP, no a BNA).
+            r['twr_ars'] = (1 + twr) * (1 + dolar) - 1 if twr is not None and dolar is not None else None
+            r['real_ipc'] = ((1 + r['twr_ars']) / (1 + ipc) - 1
+                             if r['twr_ars'] is not None and ipc is not None else None)
         out[(r['plataforma'], r['cuenta'])] = r
     return out
 
@@ -423,7 +425,7 @@ def build(out_path=PROPUESTAS_XLSX, db_path=DB_PATH, rend_path=REND_CSV, hoy=Non
         'renta variable (acciones, CEDEARs, FCI de acciones) y cripto.',
         '"Sigue al dolar": posiciones en dolares o atadas al dolar (seccion USD del reporte, bonos U$S, CEDEARs, cripto, stablecoins).',
         'TWR USD: rendimiento de la gestion medido en dolares, sin el efecto de aportes y retiros.',
-        'En pesos: el TWR pasado a pesos con la variacion del dolar BNA del periodo. Real (vs IPC): en pesos descontada la inflacion.',
+        'En pesos: el TWR medido con el total en pesos de cada reporte (rendimiento.py). Real (vs IPC): en pesos descontada la inflacion.',
         'XIRR: tasa anual del cliente, que si depende de cuando aporto o retiro. Con menos de un ano puede exagerar.',
         'TWR anual queda en blanco con menos de un ano de datos.',
         '',

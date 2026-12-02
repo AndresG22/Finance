@@ -2,9 +2,13 @@
 Metricas de rendimiento y riesgo por cuenta, a partir de la base SQLite (load_db.py).
 Escribe _work/rendimiento.csv, que build_workbook.py vuelca en la hoja "Rendimiento".
 
-Todo en USD (el total USD de cada reporte, que SBS calcula con el MEP/CCL del dia).
-Los aportes y retiros en pesos se pasan a USD con el Dolar BNA venta del dia del
-movimiento, igual que en la hoja Comparativa.
+Se mide dos veces, en USD y en pesos, cada una con el total que informa el reporte en esa
+moneda (SBS pasa de una a otra con el MEP/CCL del dia):
+  - En USD, los aportes y retiros en pesos se pasan a USD con el Dolar BNA venta del dia
+    del movimiento, igual que en la hoja Comparativa.
+  - En pesos, los aportes y retiros en pesos van tal cual y los en USD se pasan a pesos con
+    el MEP del reporte de esa fecha o el anterior (Dolar BNA si no hay reporte antes).
+La diferencia entre las dos mediciones es, basicamente, lo que se movio el MEP.
 
 Metricas (una fila por cuenta con al menos dos fotos):
   - Simple ajustado: (valor final - aportes netos) / valor inicial - 1. Es el metodo que
@@ -16,6 +20,8 @@ Metricas (una fila por cuenta con al menos dos fotos):
   - Volatilidad anualizada de los rendimientos de cada tramo, caida maxima (drawdown)
     sobre el indice TWR, y rendimiento/riesgo (TWR anualizado / volatilidad).
   - Benchmarks en el mismo periodo: dolar BNA, IPC, Merval en USD oficial y S&P 500.
+  - En pesos: simple ajustado, TWR, XIRR, el TWR en pesos descontada la inflacion (real vs
+    IPC), y como referencia el MEP de los reportes y el Merval en pesos.
 """
 import bisect
 import csv
@@ -33,7 +39,9 @@ MIN_DIAS_ANUALIZAR = 365  # con menos de un ano, anualizar exagera: se deja en b
 COLUMNS = ['plataforma', 'cuenta', 'titular', 'propia', 'desde', 'hasta', 'dias', 'fotos',
            'valor_inicial_usd', 'valor_final_usd', 'aportes_netos_usd', 'resultado_usd',
            'rend_simple', 'twr', 'twr_anual', 'xirr', 'volatilidad_anual', 'max_drawdown',
-           'rend_riesgo', 'dolar_bna', 'ipc', 'merval_usd', 'sp500', 'flujos_sin_cotizacion']
+           'rend_riesgo', 'dolar_bna', 'ipc', 'merval_usd', 'sp500', 'flujos_sin_cotizacion',
+           'valor_inicial_ars', 'valor_final_ars', 'aportes_netos_ars', 'resultado_ars',
+           'rend_simple_ars', 'twr_ars', 'twr_anual_ars', 'xirr_ars', 'real_ipc', 'dolar_mep', 'merval_ars']
 
 
 def d(s):
@@ -173,6 +181,49 @@ def flujos_usd(conn, cuenta_id, dolar):
     return sorted(out), sin_cot
 
 
+def flujos_ars(conn, cuenta_id, mep, dolar):
+    """Aportes (+) y retiros (-) de la cuenta, en pesos. Los en USD se pasan con el MEP del
+    reporte de esa fecha o el anterior; si no hay, con el Dolar BNA."""
+    out, sin_cot = [], 0
+    rows = conn.execute(
+        "SELECT fecha_concertacion, moneda, importe FROM flujos WHERE cuenta_id = ? "
+        "AND tipo IN ('aporte', 'retiro') AND disponibilidad = 'Disponible' AND importe IS NOT NULL "
+        "AND fecha_concertacion IS NOT NULL", (cuenta_id,)).fetchall()
+    for fecha, moneda, importe in rows:
+        f = d(fecha)
+        if moneda != 'USD':
+            out.append((f, importe))
+            continue
+        cot = mep.en(f) or dolar.en(f)
+        if not cot:
+            sin_cot += 1
+            continue
+        out.append((f, importe * cot))
+    return sorted(out), sin_cot
+
+
+def metricas_ars(fotos, flows, s):
+    """Lo mismo que metricas_cuenta pero en pesos. fotos: [(fecha, valor_ars, mep)]; flows: [(fecha, ars)].
+    Devuelve {} si falta el total en pesos de algun reporte."""
+    if len(fotos) < 2 or any(v is None for _, v, _ in fotos) or fotos[0][1] <= 0:
+        return {}
+    t0, v0, mep0 = fotos[0]
+    t1, v1, mep1 = fotos[-1]
+    en_periodo = [(f, m) for f, m in flows if t0 < f <= t1]
+    neto = sum(m for _, m in en_periodo)
+    _, r_twr = twr([(f, v) for f, v, _ in fotos], en_periodo)
+    ipc = s['ipc'].variacion(t0, t1)
+    return {
+        'valor_inicial_ars': v0, 'valor_final_ars': v1, 'aportes_netos_ars': neto,
+        'resultado_ars': v1 - v0 - neto, 'rend_simple_ars': (v1 - neto) / v0 - 1,
+        'twr_ars': r_twr, 'twr_anual_ars': anualizar(r_twr, (t1 - t0).days),
+        'xirr_ars': xirr([(t0, -v0)] + [(f, -m) for f, m in en_periodo] + [(t1, v1)]),
+        'real_ipc': (1 + r_twr) / (1 + ipc) - 1 if r_twr is not None and ipc is not None else None,
+        'dolar_mep': mep1 / mep0 - 1 if mep0 and mep1 else None,
+        'merval_ars': s['merval'].variacion(t0, t1),
+    }
+
+
 def metricas_cuenta(fotos, flows, s):
     """fotos: [(fecha, valor_usd)] ordenadas, al menos dos. flows: [(fecha, usd)]."""
     t0, v0 = fotos[0]
@@ -205,18 +256,23 @@ def metricas_cuenta(fotos, flows, s):
 def calcular(db_path=DB_PATH):
     conn = sqlite3.connect(db_path)
     s = series(conn)
+    # el MEP es el mismo para todas las cuentas en un mismo reporte
+    mep = Serie(conn.execute('SELECT fecha, MAX(mep) FROM fotos WHERE mep > 0 GROUP BY fecha').fetchall())
     filas = []
     for cid, plataforma, cuenta, titular, propia in conn.execute(
             'SELECT id, plataforma, cuenta, titular, propia FROM cuentas ORDER BY propia DESC, titular, cuenta').fetchall():
-        fotos = [(d(f), v) for f, v in conn.execute(
-            'SELECT fecha, total_usd FROM fotos WHERE cuenta_id = ? AND total_usd IS NOT NULL ORDER BY fecha',
-            (cid,)).fetchall()]
+        rows = conn.execute(
+            'SELECT fecha, total_usd, total_ars, mep FROM fotos WHERE cuenta_id = ? AND total_usd IS NOT NULL '
+            'ORDER BY fecha', (cid,)).fetchall()
+        fotos = [(d(f), v) for f, v, _, _ in rows]
         if len(fotos) < 2 or fotos[0][1] <= 0:
             continue
         flows, sin_cot = flujos_usd(conn, cid, s['dolar_bna_venta'])
+        flows_ars, sin_cot_ars = flujos_ars(conn, cid, mep, s['dolar_bna_venta'])
         fila = {'plataforma': plataforma, 'cuenta': cuenta, 'titular': titular, 'propia': propia,
-                'flujos_sin_cotizacion': sin_cot}
+                'flujos_sin_cotizacion': sin_cot + sin_cot_ars}
         fila.update(metricas_cuenta(fotos, flows, s))
+        fila.update(metricas_ars([(d(f), a, m) for f, _, a, m in rows], flows_ars, s))
         filas.append(fila)
     conn.close()
     return filas
@@ -234,7 +290,7 @@ def main():
     print(f'{OUT_CSV}: {len(filas)} cuentas con al menos dos reportes')
     sin_cot = sum(f['flujos_sin_cotizacion'] for f in filas)
     if sin_cot:
-        print(f'  AVISO: {sin_cot} aporte(s)/retiro(s) en pesos sin dolar BNA para convertir (quedaron afuera)')
+        print(f'  AVISO: {sin_cot} aporte(s)/retiro(s) sin cotizacion para convertir de moneda (quedaron afuera)')
 
 
 if __name__ == '__main__':
