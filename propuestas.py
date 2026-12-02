@@ -53,7 +53,7 @@ def clasificar(tipo_activo, instrumento, moneda):
     """(clase, exposicion) de una tenencia. exposicion es 'USD' o 'ARS'."""
     tipo = (tipo_activo or '').strip().upper()
     nombre = (instrumento or '').upper()
-    seccion_usd = (moneda or '').strip().upper() in ('USD', 'U$S', 'DOLAR', 'DOLARES')
+    seccion_usd = (moneda or '').strip().upper() in ('USD', 'USD LINK', 'U$S', 'DOLAR', 'DOLARES')
     dolar_en_nombre = 'U$S' in nombre or 'USD' in nombre or 'DÓLAR' in nombre or 'DOLAR' in nombre
     exp = 'USD' if seccion_usd or dolar_en_nombre else 'ARS'
 

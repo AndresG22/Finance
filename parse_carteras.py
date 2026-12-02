@@ -229,6 +229,9 @@ def parse_pdf(path):
                 text0 = left_tokens[0][1]
                 if first_x < 130 and text0 in ('PESOS', 'USD'):
                     current_moneda = text0
+                    # desde el 27/11/2026 SBS agrega la seccion "USD LINK" (letras en pesos atadas al dolar)
+                    if text0 == 'USD' and len(left_tokens) > 1 and left_tokens[1][1] == 'LINK':
+                        current_moneda = 'USD LINK'
             continue
 
         vals = extract_numeric_tail(row_x580)
@@ -268,6 +271,9 @@ def parse_pdf(path):
         if first_x is not None and first_x < 100 and first_text in ('PESOS', 'USD'):
             current_moneda = first_text
             rest_left = left_tokens[1:]
+            if first_text == 'USD' and rest_left and rest_left[0][1] == 'LINK':
+                current_moneda = 'USD LINK'
+                rest_left = rest_left[1:]
         else:
             rest_left = left_tokens
 

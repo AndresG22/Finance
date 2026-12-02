@@ -54,3 +54,26 @@ def test_to_number_y_fecha():
     assert pcc.to_number('') is None
     assert pcc.to_date('5/3/2026') == '2026-03-05'
     assert pcc.to_date(None) is None
+
+
+def test_parse_cuenta_corriente_formato_nuevo(tmp_path):
+    r = pcc.parse_cuenta_corriente(sample_docs.cuenta_corriente_xlsx_nuevo(str(tmp_path / 'cc.xlsx')))
+    assert r['comitente'] == '12345'
+    movs = r['movimientos']
+    assert len(movs) == 4
+    assert all(m['disponibilidad'] == 'Disponible' and m['comitente'] == '12345' for m in movs)
+    aportes = [(m['moneda_cuenta'], m['importe_neto'], m['fecha_concertacion'])
+               for m in movs if m['tipo_movimiento'] == 'aporte']
+    assert aportes == [('Peso - $', 50000.0, '2026-01-02'), ('Dolar - U$S', 300.0, '2026-01-20')]
+    compra, = [m for m in movs if m['tipo_movimiento'] == 'trade']
+    assert compra['valor_nominal'] == 100 and compra['fecha_liquidacion'] == '2026-01-07'
+
+
+def test_to_number_y_fecha_tipos_de_excel():
+    import datetime as dt
+    assert pcc.to_number(-1234.5) == -1234.5 and pcc.to_number(7) == 7.0
+    assert pcc.to_date(dt.datetime(2026, 3, 5, 0, 0)) == '2026-03-05'
+    assert pcc.to_date(dt.date(2026, 3, 5)) == '2026-03-05'
+    assert pcc.to_date('2026-03-05 00:00:00') == '2026-03-05'
+    with pytest.raises(ValueError):
+        pcc.to_date('ayer')

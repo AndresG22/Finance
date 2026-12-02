@@ -24,7 +24,8 @@ for d in data:
     gen = next((t for t in d['totals'] if t['scope'] == 'GENERAL'), None)
     moneda_totals = {t['moneda']: t for t in d['totals'] if t['scope'] == 'MONEDA'}
     pesos_ars = moneda_totals.get('PESOS', {}).get('ars', 0) or 0
-    usd_ars_equiv = moneda_totals.get('USD', {}).get('ars', 0) or 0
+    # Todo lo que no es PESOS es exposicion al dolar (USD, USD LINK, ...)
+    usd_ars_equiv = sum((t.get('ars') or 0) for m, t in moneda_totals.items() if m != 'PESOS')
     total_ars = gen['ars'] if gen else None
     total_usd = gen['usd'] if gen else None
 

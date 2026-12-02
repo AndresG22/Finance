@@ -87,3 +87,15 @@ def test_extract_numeric_tail_signo_suelto():
     out = pc.extract_numeric_tail(tokens)
     # se asigna de derecha a izquierda: pct, usd, ars, vn, (tir), precio
     assert out == {'precio': '1,5', 'tir': None, 'vn': '-100', 'ars': '200', 'usd': '3', 'pct': '4%'}
+
+
+def test_seccion_usd_link(tmp_path):
+    # desde el reporte del 27/11/2026 SBS agrega "USD LINK": letras en pesos atadas al dolar
+    r = pc.parse_pdf(sample_docs.cartera_pdf(str(tmp_path / 'c.pdf'), usd_link=True))
+    letra = _by_instrument(r)['LETRA D16E6']
+    assert (letra['moneda'], letra['tipo_activo']) == ('USD LINK', 'LETRAS')
+    assert letra['ars'] == pytest.approx(52500)
+    monedas = [(t['moneda'], t['ars']) for t in r['totals'] if t['scope'] == 'MONEDA']
+    assert monedas == [('PESOS', pytest.approx(83619.5)), ('USD', pytest.approx(216000)),
+                       ('USD LINK', pytest.approx(52500))]
+    assert r['totals'][-1]['ars'] == pytest.approx(299619.5 + 52500)
