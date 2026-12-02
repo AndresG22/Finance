@@ -160,9 +160,10 @@ def series(conn):
     return out
 
 
-def flujos_usd(conn, cuenta_id, dolar):
+def flujos_usd(conn, cuenta_id, dolar, desde=None):
     """Aportes (+) y retiros (-) disponibles de la cuenta, en USD. Devuelve tambien cuantos
-    no se pudieron convertir por falta de cotizacion."""
+    no se pudieron convertir por falta de cotizacion. Los flujos hasta `desde` (primer reporte)
+    se ignoran: ya estan dentro del valor inicial y no entran en ningun calculo."""
     out, sin_cot = [], 0
     rows = conn.execute(
         "SELECT fecha_concertacion, moneda, importe FROM flujos WHERE cuenta_id = ? "
@@ -170,6 +171,8 @@ def flujos_usd(conn, cuenta_id, dolar):
         "AND fecha_concertacion IS NOT NULL", (cuenta_id,)).fetchall()
     for fecha, moneda, importe in rows:
         f = d(fecha)
+        if desde is not None and f <= desde:
+            continue
         if moneda == 'USD':
             out.append((f, importe))
             continue
@@ -181,9 +184,10 @@ def flujos_usd(conn, cuenta_id, dolar):
     return sorted(out), sin_cot
 
 
-def flujos_ars(conn, cuenta_id, mep, dolar):
+def flujos_ars(conn, cuenta_id, mep, dolar, desde=None):
     """Aportes (+) y retiros (-) de la cuenta, en pesos. Los en USD se pasan con el MEP del
-    reporte de esa fecha o el anterior; si no hay, con el Dolar BNA."""
+    reporte de esa fecha o el anterior; si no hay, con el Dolar BNA. Igual que flujos_usd,
+    ignora los flujos hasta `desde`."""
     out, sin_cot = [], 0
     rows = conn.execute(
         "SELECT fecha_concertacion, moneda, importe FROM flujos WHERE cuenta_id = ? "
@@ -191,6 +195,8 @@ def flujos_ars(conn, cuenta_id, mep, dolar):
         "AND fecha_concertacion IS NOT NULL", (cuenta_id,)).fetchall()
     for fecha, moneda, importe in rows:
         f = d(fecha)
+        if desde is not None and f <= desde:
+            continue
         if moneda != 'USD':
             out.append((f, importe))
             continue
@@ -267,8 +273,8 @@ def calcular(db_path=DB_PATH):
         fotos = [(d(f), v) for f, v, _, _ in rows]
         if len(fotos) < 2 or fotos[0][1] <= 0:
             continue
-        flows, sin_cot = flujos_usd(conn, cid, s['dolar_bna_venta'])
-        flows_ars, sin_cot_ars = flujos_ars(conn, cid, mep, s['dolar_bna_venta'])
+        flows, sin_cot = flujos_usd(conn, cid, s['dolar_bna_venta'], fotos[0][0])
+        flows_ars, sin_cot_ars = flujos_ars(conn, cid, mep, s['dolar_bna_venta'], fotos[0][0])
         fila = {'plataforma': plataforma, 'cuenta': cuenta, 'titular': titular, 'propia': propia,
                 'flujos_sin_cotizacion': sin_cot + sin_cot_ars}
         fila.update(metricas_cuenta(fotos, flows, s))
