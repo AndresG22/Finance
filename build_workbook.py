@@ -531,6 +531,7 @@ AR_MONEDA_RANGE = f"'Aportes y Retiros'!$D${HDRAR+1}:$D${last_row_AR}"
 AR_TIPO_RANGE = f"'Aportes y Retiros'!$E${HDRAR+1}:$E${last_row_AR}"
 AR_IMPORTE_RANGE = f"'Aportes y Retiros'!$F${HDRAR+1}:$F${last_row_AR}"
 AR_IMPORTE_USD_RANGE = f"'Aportes y Retiros'!$I${HDRAR+1}:$I${last_row_AR}"
+AR_IMPORTE_ARS_RANGE = f"'Aportes y Retiros'!$J${HDRAR+1}:$J${last_row_AR}"
 HAY_APORTES_RETIROS = len(df_detalle_ar) > 0
 
 # ---------------------------------------------------------------------------
@@ -598,8 +599,8 @@ for idx, (cli, fecha) in enumerate(rows_c):
         (COL_APORTES_ARS, COL_APORTES_USD, COL_CARTERA_ARS_ADJ, COL_CARTERA_USD_ADJ, COL_IDX_ARS_ADJ, COL_IDX_USD_ADJ))
     if HAY_APORTES_RETIROS:
         wsC.cell(row=r, column=COL_APORTES_ARS, value=(
-            f'=SUMIFS({AR_IMPORTE_RANGE},{AR_CLIENTE_RANGE},$A{r},{AR_MONEDA_RANGE},"ARS",{AR_TIPO_RANGE},"Aporte",{AR_FECHA_RANGE},">"&$C${base_r},{AR_FECHA_RANGE},"<="&$C{r})'
-            f'+SUMIFS({AR_IMPORTE_RANGE},{AR_CLIENTE_RANGE},$A{r},{AR_MONEDA_RANGE},"ARS",{AR_TIPO_RANGE},"Retiro",{AR_FECHA_RANGE},">"&$C${base_r},{AR_FECHA_RANGE},"<="&$C{r})'))
+            f'=SUMIFS({AR_IMPORTE_ARS_RANGE},{AR_CLIENTE_RANGE},$A{r},{AR_TIPO_RANGE},"Aporte",{AR_FECHA_RANGE},">"&$C${base_r},{AR_FECHA_RANGE},"<="&$C{r})'
+            f'+SUMIFS({AR_IMPORTE_ARS_RANGE},{AR_CLIENTE_RANGE},$A{r},{AR_TIPO_RANGE},"Retiro",{AR_FECHA_RANGE},">"&$C${base_r},{AR_FECHA_RANGE},"<="&$C{r})'))
         wsC.cell(row=r, column=COL_APORTES_USD, value=(
             f'=SUMIFS({AR_IMPORTE_USD_RANGE},{AR_CLIENTE_RANGE},$A{r},{AR_TIPO_RANGE},"Aporte",{AR_FECHA_RANGE},">"&$C${base_r},{AR_FECHA_RANGE},"<="&$C{r})'
             f'+SUMIFS({AR_IMPORTE_USD_RANGE},{AR_CLIENTE_RANGE},$A{r},{AR_TIPO_RANGE},"Retiro",{AR_FECHA_RANGE},">"&$C${base_r},{AR_FECHA_RANGE},"<="&$C{r})'))
@@ -646,7 +647,8 @@ wsAR = wb.create_sheet('Aportes y Retiros')
 add_title(wsAR, 'Aportes y retiros de cuenta corriente',
           'Origen: archivos "resumen-*.xlsx" exportados de SBS/QuickTrade, uno por cliente. Se detectan solo movimientos de dinero disponible.')
 
-headersAR = ['Cliente', 'Comitente', 'Fecha', 'Moneda', 'Tipo', 'Importe', 'Detalle', 'Archivo', 'Importe USD equiv.']
+headersAR = ['Cliente', 'Comitente', 'Fecha', 'Moneda', 'Tipo', 'Importe', 'Detalle', 'Archivo', 'Importe USD equiv.',
+             'Importe ARS equiv.']
 for i, h in enumerate(headersAR, start=1):
     wsAR.cell(row=HDRAR, column=i, value=h)
 style_header_row(wsAR, HDRAR, len(headersAR))
@@ -665,14 +667,19 @@ for i, (_, row) in enumerate(df_detalle_ar.iterrows()):
     wsAR.cell(row=r, column=9, value=(
         f'=IF(D{r}="USD",F{r},IFERROR(F{r}/LOOKUP(C{r},{DOLAR_RANGE},{DOLAR_VENTA_RANGE}),""))'))
     wsAR.cell(row=r, column=9).number_format = '#,##0.00'
+    # Mismo flujo expresado en pesos: un aporte en dolares tambien es plata que entra a la
+    # cartera medida en pesos (si no, el rendimiento en ARS lo cuenta como ganancia).
+    wsAR.cell(row=r, column=10, value=(
+        f'=IF(D{r}="ARS",F{r},IFERROR(F{r}*LOOKUP(C{r},{DOLAR_RANGE},{DOLAR_VENTA_RANGE}),""))'))
+    wsAR.cell(row=r, column=10).number_format = '#,##0.00'
     for c in range(1, len(headersAR) + 1):
         wsAR.cell(row=r, column=c).font = NORMAL_FONT
 last_row_AR = HDRAR + len(df_detalle_ar)
 if len(df_detalle_ar):
-    tblAR = Table(displayName='AportesRetiros', ref=f'A{HDRAR}:I{last_row_AR}')
+    tblAR = Table(displayName='AportesRetiros', ref=f'A{HDRAR}:J{last_row_AR}')
     tblAR.tableStyleInfo = TableStyleInfo(name='TableStyleMedium2', showRowStripes=True)
     wsAR.add_table(tblAR)
-autosize(wsAR, [26, 11, 12, 8, 20, 15, 55, 24, 16])
+autosize(wsAR, [26, 11, 12, 8, 20, 15, 55, 24, 16, 16])
 wsAR.freeze_panes = f'A{HDRAR+1}'
 
 # resumen por cliente+moneda, a la derecha, formula-driven (SUMIFS sobre el detalle de arriba)
