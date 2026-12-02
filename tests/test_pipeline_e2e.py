@@ -95,6 +95,11 @@ def test_consolidado_tiene_hoja_rendimiento(corrida):
     clientes = [r[0] for r in wb['Rendimiento'].iter_rows(min_row=5, max_col=1, values_only=True) if r[0]
                 and not str(r[0]).startswith('-')]
     assert sorted(clientes) == ['CLIENTE UNO', 'YO MISMO']
+    hdr = [c.value for c in wb['Rendimiento'][4]]
+    assert 'TWR USD' in hdr and 'TWR ARS' in hdr and 'Real (TWR ARS vs IPC)' in hdr
+    twr_ars = [r[0] for r in wb['Rendimiento'].iter_rows(min_row=5, max_row=6, min_col=hdr.index('TWR ARS') + 1,
+                                                          max_col=hdr.index('TWR ARS') + 1, values_only=True)]
+    assert all(isinstance(v, (int, float)) for v in twr_ars)
 
 
 def test_rendimiento_por_activo(corrida):
@@ -103,7 +108,8 @@ def test_rendimiento_por_activo(corrida):
     ws = wb['Rendimiento por activo']
     filas = [r for r in ws.iter_rows(min_row=5, values_only=True) if r[0] and not str(r[0]).startswith('-')]
     assert {r[0] for r in filas} == {'CLIENTE UNO (111)', 'YO MISMO (222)'}
-    assert all(isinstance(r[7], (int, float)) for r in filas)  # variaciones calculadas (0 en los datos sinteticos)
+    # variaciones en USD y en pesos calculadas (0 en los datos sinteticos)
+    assert all(isinstance(r[8], (int, float)) and isinstance(r[9], (int, float)) for r in filas)
     panel = load_workbook(corrida['sbs'] / 'Panel_Patrimonio_Propio.xlsx')['Rendimiento por activo']
     cuentas = {r[0] for r in panel.iter_rows(min_row=5, values_only=True) if r[0] and not str(r[0]).startswith('-')}
     assert 'CLIENTE UNO (111)' not in cuentas and 'YO MISMO (222)' in cuentas
@@ -141,8 +147,12 @@ def test_excel_recalculados_pasan_la_validacion(recalculado):
 def test_ficha_tiene_rendimiento(corrida):
     wb = load_workbook(corrida['sbs'] / 'Fichas_Clientes.xlsx')
     textos = [c.value for row in wb['Ficha - CLIENTE UNO'].iter_rows(max_col=1) for c in row]
-    assert 'Rendimiento y riesgo (USD)' in textos
+    assert 'Rendimiento y riesgo (USD y pesos)' in textos
     assert 'Rendimiento de la gestion (TWR)' in textos
+    fila = textos.index('Rendimiento de la gestion (TWR)') + 1
+    ws = wb['Ficha - CLIENTE UNO']
+    assert [ws.cell(row=fila - 1, column=c).value for c in (2, 3)] == ['En USD', 'En pesos']
+    assert isinstance(ws.cell(row=fila, column=3).value, (int, float))
 
 
 def test_entregas_un_archivo_por_cliente(corrida, recalculado):

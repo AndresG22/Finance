@@ -773,7 +773,8 @@ def rend_para_ficha(com):
         return None
     val = lambda k: None if pd.isna(r.get(k)) else float(r[k])
     m = {k: val(k) for k in ('twr', 'xirr', 'rend_simple', 'volatilidad_anual', 'max_drawdown', 'dias',
-                             'dolar_bna', 'ipc', 'merval_usd', 'sp500')}
+                             'dolar_bna', 'ipc', 'merval_usd', 'sp500',
+                             'twr_ars', 'xirr_ars', 'real_ipc', 'dolar_mep', 'merval_ars')}
     if m['twr'] is None or (m['rend_simple'] or 0) > 1 or (m['twr'] or 0) > 1 or (m['max_drawdown'] or 0) <= -0.9:
         return None
     return m
@@ -784,33 +785,40 @@ def ficha_rendimiento(ws, y, com):
     m = rend_para_ficha(com)
     if not m:
         return y
-    ws.cell(row=y, column=1, value='Rendimiento y riesgo (USD)').font = SECTION_FONT
+    ws.cell(row=y, column=1, value='Rendimiento y riesgo (USD y pesos)').font = SECTION_FONT
     y += 1
     ws.cell(row=y, column=1, value=(
         'Rendimiento de la gestion: sin el efecto de cuando entra o sale plata. '
         'Comparado con los indicadores en el mismo periodo.')).font = SUBTITLE_FONT
     y += 1
+    un_ano = (m['dias'] or 0) >= 365
+    # (etiqueta, en USD, en pesos)
     filas = [
-        ('Rendimiento de la gestion (TWR)', m['twr']),
-        ('Tasa anual segun tus aportes (XIRR)', m['xirr'] if (m['dias'] or 0) >= 365 else None),
-        ('Volatilidad anual', m['volatilidad_anual']),
-        ('Caida maxima desde un pico', m['max_drawdown']),
-        ('Dolar oficial BNA', m['dolar_bna']),
-        ('Inflacion (IPC)', m['ipc']),
-        ('Merval en USD', m['merval_usd']),
-        ('S&P 500', m['sp500']),
+        ('Rendimiento de la gestion (TWR)', m['twr'], m['twr_ars']),
+        ('Tasa anual segun tus aportes (XIRR)', m['xirr'] if un_ano else None, m['xirr_ars'] if un_ano else None),
+        ('En pesos, descontada la inflacion', None, m['real_ipc']),
+        ('Volatilidad anual', m['volatilidad_anual'], None),
+        ('Caida maxima desde un pico', m['max_drawdown'], None),
+        ('Dolar MEP', None, m['dolar_mep']),
+        ('Dolar oficial BNA', None, m['dolar_bna']),
+        ('Inflacion (IPC)', None, m['ipc']),
+        ('Merval', m['merval_usd'], m['merval_ars']),
+        ('S&P 500', m['sp500'], None),
     ]
-    for j, h in enumerate(['', 'Variacion']):
+    for j, h in enumerate(['', 'En USD', 'En pesos']):
         ws.cell(row=y, column=1 + j, value=h)
-    style_header_row(ws, y, 2, start_col=1)
+    style_header_row(ws, y, 3, start_col=1)
     y += 1
-    for label, v in filas:
-        if v is None:
+    for label, v_usd, v_ars in filas:
+        if v_usd is None and v_ars is None:
             continue
         ws.cell(row=y, column=1, value=label).font = NORMAL_FONT
-        c = ws.cell(row=y, column=2, value=v)
-        c.number_format = PCT_FMT if label == 'Volatilidad anual' else PCT_FMT_SIGNED
-        c.font = NORMAL_FONT
+        for col, v in ((2, v_usd), (3, v_ars)):
+            if v is None:
+                continue
+            c = ws.cell(row=y, column=col, value=v)
+            c.number_format = PCT_FMT if label == 'Volatilidad anual' else PCT_FMT_SIGNED
+            c.font = NORMAL_FONT
         y += 1
     return y + 2
 
@@ -1053,21 +1061,29 @@ for cliente_fs in clients:
 # ---------------------------------------------------------------------------
 if HAY_RENDIMIENTO:
     wsR = wb.create_sheet('Rendimiento')
-    add_title(wsR, 'Rendimiento y riesgo por cliente (USD)',
+    add_title(wsR, 'Rendimiento y riesgo por cliente (USD y pesos)',
               'Desde el primer hasta el ultimo reporte de cada cliente. Calculado por rendimiento.py; ver notas al pie.')
     HDRR = 4
     rend_cols = [
         ('Cliente', 'titular', None, 28), ('Comitente', 'cuenta', None, 11),
         ('Desde', 'desde', 'dd/mm/yyyy', 11), ('Hasta', 'hasta', 'dd/mm/yyyy', 11),
-        ('Reportes', 'fotos', '0', 9), ('Valor inicial', 'valor_inicial_usd', USD_FMT, 13),
-        ('Valor final', 'valor_final_usd', USD_FMT, 13), ('Aportes netos', 'aportes_netos_usd', USD_FMT, 13),
-        ('Resultado', 'resultado_usd', USD_FMT, 13), ('Simple ajustado', 'rend_simple', PCT_FMT_SIGNED, 10),
-        ('TWR', 'twr', PCT_FMT_SIGNED, 10), ('TWR anual', 'twr_anual', PCT_FMT_SIGNED, 10),
-        ('XIRR anual', 'xirr', PCT_FMT_SIGNED, 10), ('Volatilidad anual', 'volatilidad_anual', PCT_FMT, 11),
+        ('Reportes', 'fotos', '0', 9), ('Valor inicial USD', 'valor_inicial_usd', USD_FMT, 13),
+        ('Valor final USD', 'valor_final_usd', USD_FMT, 13), ('Aportes netos USD', 'aportes_netos_usd', USD_FMT, 13),
+        ('Resultado USD', 'resultado_usd', USD_FMT, 13), ('Simple ajustado USD', 'rend_simple', PCT_FMT_SIGNED, 10),
+        ('TWR USD', 'twr', PCT_FMT_SIGNED, 10), ('TWR anual USD', 'twr_anual', PCT_FMT_SIGNED, 10),
+        ('XIRR anual USD', 'xirr', PCT_FMT_SIGNED, 10), ('Volatilidad anual', 'volatilidad_anual', PCT_FMT, 11),
         ('Caida maxima', 'max_drawdown', PCT_FMT_SIGNED, 10), ('Rend. / riesgo', 'rend_riesgo', '0.00', 9),
         ('Dolar BNA', 'dolar_bna', PCT_FMT_SIGNED, 10), ('IPC', 'ipc', PCT_FMT_SIGNED, 10),
         ('Merval USD', 'merval_usd', PCT_FMT_SIGNED, 10), ('S&P 500', 'sp500', PCT_FMT_SIGNED, 10),
+        # --- lo mismo en pesos ---
+        ('Valor inicial ARS', 'valor_inicial_ars', ARS_FMT, 15), ('Valor final ARS', 'valor_final_ars', ARS_FMT, 15),
+        ('Aportes netos ARS', 'aportes_netos_ars', ARS_FMT, 15), ('Resultado ARS', 'resultado_ars', ARS_FMT, 15),
+        ('Simple ajustado ARS', 'rend_simple_ars', PCT_FMT_SIGNED, 10), ('TWR ARS', 'twr_ars', PCT_FMT_SIGNED, 10),
+        ('TWR anual ARS', 'twr_anual_ars', PCT_FMT_SIGNED, 10), ('XIRR anual ARS', 'xirr_ars', PCT_FMT_SIGNED, 10),
+        ('Real (TWR ARS vs IPC)', 'real_ipc', PCT_FMT_SIGNED, 11), ('Dolar MEP', 'dolar_mep', PCT_FMT_SIGNED, 10),
+        ('Merval ARS', 'merval_ars', PCT_FMT_SIGNED, 10),
     ]
+    rend_cols = [c for c in rend_cols if c[1] in df_rend.columns]  # CSV de una version anterior: sin pesos
     for i, (label, _, _, _) in enumerate(rend_cols, start=1):
         wsR.cell(row=HDRR, column=i, value=label)
     style_header_row(wsR, HDRR, len(rend_cols))
@@ -1093,6 +1109,9 @@ if HAY_RENDIMIENTO:
         '- Volatilidad: desvio de los rendimientos entre reportes, anualizado. Caida maxima: peor baja desde un pico del indice TWR.',
         '- Los clientes sin cuenta corriente cargada tienen aportes netos 0: ahi los tres rendimientos coinciden.',
         '- Indicadores: variacion en el mismo periodo. Merval USD = Merval / Dolar BNA venta.',
+        '- Columnas ARS: lo mismo medido con el total en pesos de cada reporte. Aportes/retiros en USD pasados a pesos con el MEP del reporte.',
+        '- USD vs. pesos: la diferencia entre "TWR USD" y "TWR ARS" es basicamente lo que subio el dolar MEP (columna "Dolar MEP").',
+        '- Real (TWR ARS vs IPC): rendimiento en pesos descontada la inflacion. Positivo = le gano a la inflacion.',
     ]):
         wsR.cell(row=notas_r + k, column=1, value=line).font = SUBTITLE_FONT
 

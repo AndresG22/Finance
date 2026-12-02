@@ -79,3 +79,11 @@ def test_calcular_con_base(tmp_path):
     btc = filas[('Spot', 'BTC')]
     assert btc['var_precio_usd'] == pytest.approx(0.2) and btc['resultado_usd'] == 100 and btc['base'] == 'costo'
     assert filas[('Spot', 'USDT')]['var_precio_usd'] is None
+
+
+def test_resultado_y_ultimo_mes_en_pesos():
+    puntos = {F[0]: (10, 100, 100000), F[1]: (10, 100, 120000), F[2]: (10, 110, 150000)}
+    m = ra.serie_activo(F[:3], puntos)
+    assert m['resultado_ars'] == pytest.approx(50000)
+    assert m['valor_ars'] == 150000
+    assert m['var_ultimo_mes_ars'] == pytest.approx(0.5)
